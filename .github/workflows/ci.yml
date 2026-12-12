@@ -1,0 +1,38 @@
+name: 构建与验证
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: 校验版本与发布脚本
+        run: |
+          python3 scripts/version.py check
+          python3 scripts/test-release.py
+          zsh -n scripts/build.sh scripts/install.sh scripts/package.sh
+      - name: 核心测试
+        run: zsh scripts/test.sh
+      - name: 构建通用应用与安装包
+        run: zsh scripts/package.sh
+      - name: 验证发布产物
+        run: python3 scripts/verify-release.py
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: undercurrent-preview
+          path: build/releases/*/*
+          if-no-files-found: error
+          retention-days: 14

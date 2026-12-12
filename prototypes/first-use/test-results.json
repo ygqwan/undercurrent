@@ -1,0 +1,31 @@
+{
+  "passed": 25,
+  "checks": [
+    "First launch shows onboarding",
+    "Menu and simulated shortcut disabled before acknowledgment",
+    "Confirmation and enable blocked before practice",
+    "Restore instruction is red",
+    "Disabled actions cannot black out or increase count",
+    "Wrong combination stays locked and shows corrective hint",
+    "Escape cancels onboarding without enabling blackout",
+    "Window close preserves first-use restriction",
+    "Cancel preserves first-use restriction",
+    "Sleep control remains independent before acknowledgment",
+    "Correct simulated combination completes practice without blackout",
+    "Practice enables acknowledgment but still requires consent",
+    "Acknowledgment enables final button",
+    "Enable unlocks feature and closes guide without blacking out",
+    "Acknowledgment and sleep settings persist after reload",
+    "First blackout darkens both simulated screens and counts once",
+    "Other keys and mouse do not restore screens",
+    "Same shortcut restores screens without changing count or sleep",
+    "Second blackout increments once more",
+    "About shows current blackout count",
+    "Tooltip includes explicit red restore requirement",
+    "Checkbox-only variant removes practice and permits acknowledgment",
+    "Dark appearance changes prototype",
+    "Compact menu reduces row height",
+    "Narrow viewport has no horizontal overflow"
+  ],
+  "browserExceptions": []
+}

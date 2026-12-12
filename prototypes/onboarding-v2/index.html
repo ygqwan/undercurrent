@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>undercurrent · 新人引导与菜单重排</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1f2933;
+      --muted: #687480;
+      --faint: #96a0aa;
+      --line: rgba(38, 50, 61, .13);
+      --panel: rgba(246, 248, 250, .92);
+      --surface: rgba(255, 255, 255, .76);
+      --surface-strong: rgba(255, 255, 255, .94);
+      --blue: #1677e8;
+      --green: #28a96b;
+      --red: #d4483f;
+      --navy: #0c1a28;
+      --teal: #62d7ca;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      font-synthesis: none;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #0b1724; overflow-x: hidden; }
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid rgba(22,119,232,.28); outline-offset: 2px; }
+    .stage {
+      min-height: 100vh;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(70% 90% at 105% 115%, rgba(98,215,202,.16), transparent 64%),
+        linear-gradient(156deg, #15283b 0%, #0d1a28 52%, #09141f 100%);
+    }
+    .current-lines { position: fixed; inset: 0; pointer-events: none; opacity: .58; }
+    .current-lines::before, .current-lines::after {
+      content: ""; position: absolute; width: 86vw; height: 46vh; border: 1px solid rgba(98,215,202,.20);
+      border-radius: 50%; transform: rotate(-12deg); right: -20vw; bottom: -25vh;
+      box-shadow: 0 -24px 0 rgba(98,215,202,.035), 0 -48px 0 rgba(98,215,202,.025), 0 -72px 0 rgba(98,215,202,.016);
+    }
+    .current-lines::after { width: 62vw; height: 34vh; right: 43vw; bottom: -25vh; opacity: .45; }
+    .topbar {
+      position: relative; z-index: 5; height: 58px; padding: 0 28px; display: flex; align-items: center;
+      justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,.08); color: #e9f1f8;
+      background: rgba(7,16,25,.38); backdrop-filter: blur(18px);
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 14px; font-weight: 650; letter-spacing: .01em; }
+    .brand-mark { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; background: rgba(98,215,202,.12); color: var(--teal); }
+    .prototype-tag { color: rgba(233,241,248,.55); font-size: 11px; font-weight: 500; }
+    .toolbar { display: flex; gap: 8px; align-items: center; }
+    .toolbar button {
+      border: 1px solid rgba(255,255,255,.13); background: rgba(255,255,255,.06); color: #eef6fc;
+      min-height: 31px; border-radius: 7px; padding: 0 11px; cursor: pointer; font-size: 12px;
+    }
+    .toolbar button:hover { background: rgba(255,255,255,.11); }
+    .workspace {
+      position: relative; z-index: 2; max-width: 1160px; margin: 0 auto; padding: 48px 34px 72px;
+      display: grid; grid-template-columns: 370px minmax(0, 1fr); gap: 64px; align-items: start;
+    }
+    .caption { margin: 0 0 12px; color: rgba(235,244,251,.58); font-size: 12px; letter-spacing: .03em; }
+    .menu-popover {
+      width: 370px; padding: 10px; border-radius: 18px; color: #2a3138;
+      background: rgba(246,248,250,.94); backdrop-filter: blur(35px) saturate(150%);
+      border: 1px solid rgba(255,255,255,.82); box-shadow: 0 22px 62px rgba(0,0,0,.34), 0 2px 7px rgba(0,0,0,.18);
+    }
+    .menu-popover::before {
+      content: ""; position: absolute; width: 18px; height: 18px; background: rgba(246,248,250,.94);
+      transform: rotate(45deg); top: -9px; left: calc(50% - 9px); border-left: 1px solid rgba(255,255,255,.82); border-top: 1px solid rgba(255,255,255,.82);
+    }
+    .section + .section { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+    .section-head { min-height: 30px; padding: 3px 11px 5px; display: flex; align-items: center; justify-content: space-between; }
+    .section-head strong { color: #5a6570; font-size: 12px; letter-spacing: .02em; }
+    .status-pill { min-height: 21px; padding: 3px 8px; border-radius: 7px; background: #e3f4e9; color: #16854e; font-size: 11px; font-weight: 600; }
+    .status-pill.off { background: #e8ebee; color: #707983; }
+    .menu-row {
+      min-height: 34px; width: 100%; border: 0; background: transparent; border-radius: 7px; padding: 0 11px;
+      display: grid; grid-template-columns: 20px minmax(0,1fr) auto; align-items: center; gap: 9px; cursor: pointer; text-align: left;
+    }
+    .menu-row:hover { background: #1677e8; color: white; }
+    .menu-row:hover .row-value, .menu-row:hover .row-note, .menu-row:hover .chevron { color: rgba(255,255,255,.78); }
+    .menu-row .icon { width: 16px; height: 16px; display: grid; place-items: center; color: #66737e; }
+    .menu-row:hover .icon { color: white; }
+    .row-title { font-size: 14px; font-weight: 450; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row-value { font-size: 12px; color: #6c7781; white-space: nowrap; }
+    .row-note { grid-column: 2 / 4; font-size: 11px; color: #7d8790; margin: -3px 0 6px; }
+    .chevron { color: #8c969e; font-size: 18px; line-height: 1; }
+    .check { font-size: 15px; color: #3f4b55; }
+    .sleep-box { margin: 0 2px 5px; border: 1px solid rgba(42,57,69,.12); border-radius: 12px; background: rgba(255,255,255,.48); overflow: hidden; }
+    .sleep-master { min-height: 45px; padding: 0 11px 0 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .sleep-master strong { font-size: 14px; font-weight: 620; }
+    .switch { width: 36px; height: 22px; border: 0; border-radius: 99px; padding: 0; background: #aeb5bb; position: relative; cursor: pointer; transition: background .16s; }
+    .switch::after { content: ""; position: absolute; width: 18px; height: 18px; left: 2px; top: 2px; border-radius: 50%; background: white; box-shadow: 0 1px 3px rgba(0,0,0,.28); transition: transform .16s; }
+    .switch.on { background: #1685f5; }
+    .switch.on::after { transform: translateX(14px); }
+    .sleep-summary { border-top: 1px solid rgba(42,57,69,.09); padding: 6px 13px 8px; }
+    .summary-line { min-height: 27px; display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: 12px; }
+    .summary-line span:first-child { color: #7a848d; }
+    .summary-line span:last-child { color: #4f5a64; white-space: nowrap; }
+    .summary-help { font-size: 10px; color: #9aa2aa; margin: 2px 0 2px; }
+    .sleep-details { border-top: 1px solid rgba(42,57,69,.09); padding: 9px; animation: unfold .18s ease-out; }
+    @keyframes unfold { from { opacity: 0; transform: translateY(-4px); } }
+    .session-runtime { padding: 12px 13px 11px; border: 1px solid rgba(31,139,91,.17); border-radius: 10px; background: #f2faf6; }
+    .runtime-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+    .runtime-head b { color: #48715d; font-size: 11px; letter-spacing: .02em; }
+    .live-label { display: flex; align-items: center; gap: 5px; color: #228956; font-size: 10px; font-weight: 650; }
+    .live-label::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #27a968; box-shadow: 0 0 0 3px rgba(39,169,104,.12); }
+    .runtime-scope { margin: 0 0 8px; color: #394750; font-size: 12px; line-height: 1.55; }
+    .runtime-scope strong { color: #1f342b; font-weight: 680; }
+    .effect-list { display: grid; gap: 5px; }
+    .effect-row { min-height: 23px; display: grid; grid-template-columns: 18px 1fr; gap: 7px; align-items: center; color: #263a31; font-size: 12px; }
+    .effect-mark { width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: #dff3e8; color: #16864e; font-size: 10px; font-weight: 800; }
+    .effect-row.neutral { color: #69757e; }
+    .effect-row.neutral .effect-mark { background: #e5e9ec; color: #7b858d; }
+    .rule-editor { margin-top: 9px; border: 1px solid rgba(42,57,69,.10); border-radius: 10px; overflow: hidden; background: rgba(255,255,255,.68); }
+    .rule-editor-title { min-height: 28px; padding: 8px 11px 5px; color: #758089; font-size: 10px; font-weight: 650; }
+    .rule-row { width: 100%; min-height: 37px; padding: 0 10px; border: 0; border-top: 1px solid rgba(42,57,69,.08); background: transparent; display: grid; grid-template-columns: 76px minmax(0,1fr) 10px; align-items: center; gap: 8px; cursor: pointer; text-align: left; }
+    .rule-row:hover { background: rgba(22,119,232,.08); }
+    .rule-key { color: #6d7881; font-size: 11px; }
+    .rule-value { color: #2f3a43; font-size: 12px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rule-arrow { color: #929ba3; font-size: 16px; }
+    .flyout { position: fixed; z-index: 15; display: none; width: 205px; padding: 6px; border: 1px solid rgba(255,255,255,.82); border-radius: 12px; background: rgba(246,248,250,.97); backdrop-filter: blur(30px) saturate(150%); box-shadow: 0 16px 45px rgba(0,0,0,.30), 0 2px 7px rgba(0,0,0,.15); }
+    .flyout.show { display: block; animation: flyout-in .12s ease-out; }
+    @keyframes flyout-in { from { opacity: 0; transform: translateX(-3px); } }
+    .flyout-item { width: 100%; min-height: 31px; padding: 0 8px; display: grid; grid-template-columns: 16px minmax(0,1fr) 10px; align-items: center; gap: 6px; border: 0; border-radius: 6px; background: transparent; color: #303941; cursor: pointer; text-align: left; }
+    .flyout-item:hover, .flyout-item.open { background: #1677e8; color: white; }
+    .flyout-check { font-size: 12px; text-align: center; visibility: hidden; }
+    .flyout-item.selected .flyout-check { visibility: visible; }
+    .flyout-title { overflow: hidden; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+    .flyout-arrow { color: #8c969e; font-size: 15px; }
+    .flyout-item:hover .flyout-arrow, .flyout-item.open .flyout-arrow { color: rgba(255,255,255,.78); }
+    .flyout-separator { height: 1px; margin: 5px 4px; background: rgba(42,57,69,.12); }
+    .radio { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid #8b959e; display: grid; place-items: center; }
+    .radio.selected { border-color: #1677e8; }
+    .radio.selected::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #1677e8; }
+    .detail-list { margin-top: 4px; border-top: 1px solid rgba(42,57,69,.08); padding-top: 5px; }
+    .detail-list .menu-row { min-height: 31px; padding-left: 9px; }
+    .detail-list .menu-row.selected .icon::before { content: "✓"; }
+    .tiny-switch { transform: scale(.86); transform-origin: right center; }
+    .design-notes { color: rgba(235,244,251,.74); padding-top: 9px; }
+    .design-notes h1 { margin: 0 0 12px; color: #f2f7fb; font-size: 28px; letter-spacing: -.035em; }
+    .design-notes p { max-width: 620px; margin: 0 0 18px; font-size: 14px; line-height: 1.75; }
+    .principles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-top: 23px; }
+    .principle { min-height: 112px; padding: 15px; border: 1px solid rgba(255,255,255,.10); border-radius: 12px; background: rgba(255,255,255,.045); }
+    .principle b { display: block; margin-bottom: 8px; color: #eef6fc; font-size: 13px; }
+    .principle span { color: rgba(235,244,251,.58); font-size: 12px; line-height: 1.6; }
+    .primary-demo { border: 0; background: #e8f4f2; color: #123c3a; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+    .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 28px; background: rgba(4,10,16,.56); backdrop-filter: blur(9px); }
+    .overlay.hidden { display: none; }
+    .assistant-window {
+      width: min(860px, calc(100vw - 40px)); height: min(570px, calc(100vh - 40px)); min-height: 500px;
+      border-radius: 16px; overflow: hidden; display: grid; grid-template-rows: 38px 1fr;
+      background: #f7f8fa; border: 1px solid rgba(255,255,255,.76); box-shadow: 0 35px 95px rgba(0,0,0,.48), 0 5px 18px rgba(0,0,0,.24);
+    }
+    .titlebar { display: grid; grid-template-columns: 76px 1fr 76px; align-items: center; padding: 0 13px; border-bottom: 1px solid var(--line); background: #f0f2f4; }
+    .traffic { display: flex; gap: 7px; }
+    .traffic i { width: 12px; height: 12px; border-radius: 50%; background: #ff6058; border: 1px solid rgba(0,0,0,.09); }
+    .traffic i:nth-child(2) { background: #ffbd2e; }
+    .traffic i:nth-child(3) { background: #28c840; }
+    .titlebar span { text-align: center; font-size: 12px; font-weight: 600; color: #4d5862; }
+    .assistant-body { min-height: 0; display: grid; grid-template-columns: 196px 1fr; }
+    .step-rail { padding: 26px 18px 20px; display: flex; flex-direction: column; background: #edf1f4; border-right: 1px solid var(--line); }
+    .rail-brand { display: flex; align-items: center; gap: 10px; margin: 0 7px 25px; }
+    .rail-brand img { width: 36px; height: 36px; border-radius: 9px; box-shadow: 0 2px 5px rgba(0,0,0,.15); }
+    .rail-brand strong { font-size: 13px; }
+    .steps { display: flex; flex-direction: column; gap: 4px; }
+    .step { min-height: 34px; padding: 0 8px; display: grid; grid-template-columns: 21px 1fr; gap: 8px; align-items: center; border-radius: 7px; color: #87919a; font-size: 12px; }
+    .step-index { width: 19px; height: 19px; border: 1px solid #adb5bc; border-radius: 50%; display: grid; place-items: center; font-size: 10px; }
+    .step.active { color: #163856; background: rgba(22,119,232,.10); font-weight: 600; }
+    .step.active .step-index { color: white; background: var(--blue); border-color: var(--blue); }
+    .step.done { color: #4c6b5d; }
+    .step.done .step-index { color: white; background: var(--green); border-color: var(--green); }
+    .rail-foot { margin-top: auto; padding: 0 7px; color: #7c8790; font-size: 10px; line-height: 1.5; }
+    .step-panel { min-width: 0; min-height: 0; display: grid; grid-template-rows: 1fr auto; }
+    .step-content { overflow: auto; padding: 38px 48px 24px; }
+    .eyebrow { color: #71808c; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+    .step-content h2 { margin: 8px 0 10px; font-size: 27px; letter-spacing: -.04em; }
+    .lead { margin: 0 0 23px; max-width: 550px; color: #65727d; font-size: 14px; line-height: 1.72; }
+    .feature-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+    .feature { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .feature-icon { width: 31px; height: 31px; margin-bottom: 12px; display: grid; place-items: center; border-radius: 8px; background: #eaf2fc; color: var(--blue); }
+    .feature:nth-child(2) .feature-icon { background: #e7f6f1; color: #1b9763; }
+    .feature b { display: block; margin-bottom: 6px; font-size: 14px; }
+    .feature p { margin: 0; color: #73808a; font-size: 12px; line-height: 1.6; }
+    .shortcut-card { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .shortcut-card b { display: block; margin-bottom: 6px; font-size: 13px; }
+    .shortcut-card p { margin: 0; color: #75808a; font-size: 12px; }
+    .keycaps { display: flex; align-items: center; gap: 6px; }
+    kbd { min-width: 35px; height: 34px; padding: 0 8px; display: grid; place-items: center; border-radius: 7px; border: 1px solid #c8cfd5; background: #f8fafb; box-shadow: 0 2px 0 #cbd1d6; font: 600 14px/1 -apple-system,BlinkMacSystemFont,sans-serif; }
+    .choice-list { margin-top: 14px; display: grid; gap: 8px; }
+    .choice-card { min-height: 51px; padding: 10px 13px; display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: white; cursor: pointer; }
+    .choice-card.selected { border-color: rgba(22,119,232,.55); box-shadow: 0 0 0 2px rgba(22,119,232,.09); }
+    .choice-card b { display: block; font-size: 13px; }
+    .choice-card small { display: block; margin-top: 3px; color: #7b8690; font-size: 11px; }
+    .practice-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .monitors { display: flex; justify-content: center; gap: 16px; padding: 5px 0 18px; }
+    .monitor { width: 158px; }
+    .monitor-screen { height: 91px; border: 5px solid #67727c; border-radius: 9px; background: linear-gradient(145deg,#cfe1f3,#eff5fa); transition: background .18s, box-shadow .18s; }
+    .monitor.dark .monitor-screen { background: #070a0d; box-shadow: inset 0 0 0 1px #1f252b; }
+    .monitor-stand { width: 48px; height: 15px; margin: auto; border-bottom: 4px solid #7d8790; position: relative; }
+    .monitor-stand::before { content: ""; position: absolute; left: 21px; width: 6px; height: 13px; background: #7d8790; }
+    .practice-status { text-align: center; font-size: 13px; font-weight: 600; }
+    .practice-status.success { color: #208c5b; }
+    .warning { margin-top: 13px; padding: 10px 12px; border-radius: 9px; background: #fff1ef; color: var(--red); font-size: 12px; line-height: 1.55; }
+    .practice-actions { display: flex; justify-content: center; margin-top: 14px; }
+    .setting-list { border: 1px solid var(--line); border-radius: 12px; background: white; overflow: hidden; }
+    .setting-row { min-height: 57px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    .setting-row + .setting-row { border-top: 1px solid var(--line); }
+    .setting-row b { display: block; font-size: 13px; }
+    .setting-row small { display: block; margin-top: 3px; color: #7b8690; font-size: 11px; }
+    .setting-row select { min-width: 142px; height: 31px; border: 1px solid #cbd2d8; border-radius: 7px; padding: 0 28px 0 9px; background: #fbfcfd; }
+    .review { display: grid; gap: 9px; }
+    .review-item { min-height: 52px; display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: white; }
+    .review-check { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 50%; background: #e4f5ec; color: #1d9560; font-weight: 700; }
+    .review-item b { display: block; font-size: 13px; }
+    .review-item small { color: #78848e; font-size: 11px; }
+    .footer { min-height: 66px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); background: #f4f5f7; }
+    .footer-note { color: #828c95; font-size: 11px; }
+    .footer-actions { display: flex; gap: 9px; }
+    .button { min-height: 32px; border-radius: 7px; border: 1px solid #c9d0d6; background: white; padding: 0 14px; cursor: pointer; font-size: 12px; font-weight: 550; }
+    .button:hover { background: #f0f2f4; }
+    .button.primary { border-color: #0870df; background: #1677e8; color: white; }
+    .button.primary:hover { background: #086ad1; }
+    .button:disabled { opacity: .42; cursor: default; }
+    .text-button { border: 0; background: transparent; color: #63717d; cursor: pointer; font-size: 11px; }
+    .toast { position: fixed; z-index: 40; left: 50%; bottom: 25px; transform: translateX(-50%) translateY(15px); opacity: 0; pointer-events: none; transition: .18s; padding: 10px 16px; border-radius: 9px; background: rgba(20,31,41,.94); color: white; box-shadow: 0 10px 30px rgba(0,0,0,.28); font-size: 12px; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 940px) {
+      .workspace { grid-template-columns: 370px 1fr; gap: 28px; padding-left: 20px; padding-right: 20px; }
+      .principles { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .workspace { grid-template-columns: 1fr; max-width: 420px; }
+      .menu-popover { width: 100%; }
+      .design-notes { order: -1; }
+      .assistant-body { grid-template-columns: 1fr; }
+      .step-rail { display: none; }
+      .step-content { padding: 28px 24px 18px; }
+      .feature-grid { grid-template-columns: 1fr; }
+      .toolbar button:not(:first-child) { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <div class="current-lines"></div>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M3 8.5c3.5-2.4 6.7-2.4 9.6 0s5.7 2.4 8.4 0M3 15.5c3.5-2.4 6.7-2.4 9.6 0s5.7 2.4 8.4 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </span>
+        <span>undercurrent</span>
+        <span class="prototype-tag">菜单重排 + 新人引导原型</span>
+      </div>
+      <div class="toolbar">
+        <button id="launchGuide">体验首次启动</button>
+        <button id="toggleWake">切换休眠开关</button>
+        <button id="toggleCondition">切换结束条件</button>
+        <button id="resetPrototype">重置原型</button>
+      </div>
+    </header>
+
+    <section class="workspace">
+      <div>
+        <p class="caption">一级菜单 · 关闭时收起设置，开启时展开</p>
+        <div class="menu-popover" id="menuPopover">
+          <section class="section">
+            <div class="section-head"><strong>黑屏</strong></div>
+            <button class="menu-row">
+              <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+              <span class="row-title">关闭所有屏幕</span><span class="row-value">⌃⌥Q</span>
+            </button>
+            <button class="menu-row">
+              <span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 7h8M7 12h10M9 17h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="1.7"/></svg></span>
+              <span class="row-title">黑屏快捷键</span><span class="chevron">›</span>
+            </button>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><strong>休眠</strong><span class="status-pill off" id="wakeStatus">已关闭</span></div>
+            <div class="sleep-box">
+              <div class="sleep-master"><strong>防止电脑自动休眠</strong><button class="switch" id="wakeSwitch" aria-label="防止电脑自动休眠"></button></div>
+              <div class="sleep-summary" id="sleepSummary">
+                <div class="summary-line"><span>保持唤醒时</span><span id="summaryLock">同时防止自动锁屏</span></div>
+                <div class="summary-line"><span>何时结束</span><span id="summaryCondition">5 小时</span></div>
+                <p class="summary-help">开启后可以修改这些设置</p>
+              </div>
+              <div class="sleep-details" id="sleepDetails" hidden>
+                <div class="session-runtime">
+                  <div class="runtime-head"><b>当前会话</b><span class="live-label">运行中</span></div>
+                  <p class="runtime-scope" id="runtimeScope"></p>
+                  <div class="effect-list">
+                    <div class="effect-row"><span class="effect-mark">✓</span><span>防止电脑自动休眠</span></div>
+                    <div class="effect-row" id="lockEffect"><span class="effect-mark" id="lockEffectMark">✓</span><span id="lockEffectText">防止系统自动锁屏</span></div>
+                  </div>
+                </div>
+                <div class="rule-editor">
+                  <div class="rule-editor-title">修改运行规则</div>
+                  <button class="rule-row" id="lockRule"><span class="rule-key">锁屏行为</span><span class="rule-value" id="lockRuleValue"></span><span class="rule-arrow">›</span></button>
+                  <button class="rule-row" id="conditionRule"><span class="rule-key">结束条件</span><span class="rule-value" id="conditionRuleValue"></span><span class="rule-arrow">›</span></button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <div class="section-head"><strong>系统</strong></div>
+            <button class="menu-row"><span class="icon check">✓</span><span class="row-title">开机自启动</span></button>
+            <button class="menu-row"><span class="icon"></span><span class="row-title">检查更新…</span></button>
+            <button class="menu-row"><span class="icon"></span><span class="row-title">关于 undercurrent…</span></button>
+            <button class="menu-row"><span class="icon"></span><span class="row-title">退出 undercurrent</span></button>
+          </section>
+        </div>
+      </div>
+
+      <div class="design-notes">
+        <h1>把一组设置读成一条运行规则</h1>
+        <p>“5 小时”不是第三项并列能力，而是两项效果的生效范围。开启后先用一句时间范围包住当前效果，再把可修改项放到独立的“运行规则”区域。</p>
+        <button class="primary-demo" id="notesLaunch">打开新人引导</button>
+        <div class="principles">
+          <div class="principle"><b>先读结果</b><span>先告诉用户“这段时间内会同时发生什么”，不要求用户从多个勾选反推运行状态。</span></div>
+          <div class="principle"><b>再改规则</b><span>锁屏行为和结束条件是两个设置入口；修改任意一个，当前会话摘要立即更新。</span></div>
+          <div class="principle"><b>动态句式</b><span>5 小时、无限期和 App 条件只改变时间范围，核心效果始终保持在同一位置。</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="flyout" id="secondaryFlyout" role="menu"><div id="secondaryContent"></div></div>
+  <div class="flyout" id="tertiaryFlyout" role="menu"><div id="tertiaryContent"></div></div>
+
+  <div class="overlay hidden" id="guideOverlay" role="dialog" aria-modal="true" aria-label="undercurrent 首次设置">
+    <div class="assistant-window">
+      <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div><span>设置 undercurrent</span><div></div></div>
+      <div class="assistant-body">
+        <aside class="step-rail">
+          <div class="rail-brand"><img src="../../Resources/Brand/AppIcon.png" alt=""><strong>undercurrent</strong></div>
+          <div class="steps" id="stepRail"></div>
+          <p class="rail-foot">引导可以稍后从“关于 undercurrent”中重新打开。未完成练习前，黑屏功能保持锁定。</p>
+        </aside>
+        <section class="step-panel">
+          <div class="step-content" id="stepContent"></div>
+          <footer class="footer">
+            <button class="text-button" id="skipButton">稍后设置</button>
+            <span class="footer-note" id="footerNote"></span>
+            <div class="footer-actions"><button class="button" id="backButton">上一步</button><button class="button primary" id="nextButton">下一步</button></div>
+          </footer>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast">设置已保存，黑屏功能已启用</div>
+
+  <script>
+    const steps = ["欢迎", "黑屏快捷键", "恢复练习", "休眠偏好", "完成"];
+    const state = { step: 0, wake: false, practice: 0, shortcut: "⌃⌥Q", preventLock: true, duration: "5 小时", startup: true, sessionMode: "duration" };
+    const $ = (selector) => document.querySelector(selector);
+    const overlay = $("#guideOverlay");
+    const wakeSwitch = $("#wakeSwitch");
+    const wakeStatus = $("#wakeStatus");
+    const sleepSummary = $("#sleepSummary");
+    const sleepDetails = $("#sleepDetails");
+    const secondaryFlyout = $("#secondaryFlyout");
+    const tertiaryFlyout = $("#tertiaryFlyout");
+    let flyoutKind = null;
+    let openDelay = null;
+    let dismissDelay = null;
+
+    function icon(name) {
+      const icons = {
+        screen: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="13" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+        moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 15.2A8.7 8.7 0 018.8 4 8.7 8.7 0 1020 15.2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>'
+      };
+      return icons[name];
+    }
+    function setWake(value) {
+      state.wake = value;
+      wakeSwitch.classList.toggle("on", value);
+      wakeStatus.classList.toggle("off", !value);
+      sleepSummary.hidden = value;
+      sleepDetails.hidden = !value;
+      renderSleepRule();
+    }
+    function sessionPresentation() {
+      if (state.sessionMode === "indefinite") return { status: "无限期", scope: "<strong>直到你手动关闭前</strong>，系统将持续：", condition: "无限期" };
+      if (state.sessionMode === "application") return { status: "2 个 App 运行中", scope: "<strong>当 Trae 或 Xcode 正在运行时</strong>，系统将：", condition: "Trae、Xcode 运行时" };
+      return { status: `剩余 ${state.duration}`, scope: `<strong>剩余 ${state.duration}内</strong>，系统将同时：`, condition: state.duration };
+    }
+    function renderSleepRule() {
+      const presentation = sessionPresentation();
+      wakeStatus.textContent = state.wake ? presentation.status : "已关闭";
+      $("#summaryLock").textContent = state.preventLock ? "同时防止自动锁屏" : "允许系统自动锁屏";
+      $("#summaryCondition").textContent = presentation.condition;
+      if (!state.wake) { closeFlyouts(); return; }
+      $("#runtimeScope").innerHTML = presentation.scope;
+      $("#conditionRuleValue").textContent = presentation.condition;
+      $("#lockRuleValue").textContent = state.preventLock ? "同时防止自动锁屏" : "允许系统自动锁屏";
+      $("#lockEffectText").textContent = state.preventLock ? "防止系统自动锁屏" : "自动锁屏按系统设置";
+      $("#lockEffectMark").textContent = state.preventLock ? "✓" : "—";
+      $("#lockEffect").classList.toggle("neutral", !state.preventLock);
+      if (secondaryFlyout.classList.contains("show")) renderSecondaryFlyout();
+    }
+    function cycleSessionMode() {
+      const modes = ["duration", "indefinite", "application"];
+      state.sessionMode = modes[(modes.indexOf(state.sessionMode) + 1) % modes.length];
+      renderSleepRule();
+    }
+    function selectedUnit(unit) {
+      return state.sessionMode === "duration" && state.duration.includes(unit === "minutes" ? "分钟" : "小时");
+    }
+    function flyoutItem(title, { selected = false, arrow = false, attributes = "" } = {}) {
+      return `<button class="flyout-item ${selected ? "selected" : ""}" ${attributes}><span class="flyout-check">✓</span><span class="flyout-title">${title}</span><span class="flyout-arrow">${arrow ? "›" : ""}</span></button>`;
+    }
+    function positionFlyout(flyout, anchor) {
+      const rect = anchor.getBoundingClientRect();
+      flyout.classList.add("show");
+      const width = flyout.offsetWidth;
+      const height = flyout.offsetHeight;
+      let left = rect.right + 8;
+      if (left + width > window.innerWidth - 8) left = rect.left - width - 8;
+      left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+      const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - height - 8));
+      flyout.style.left = `${left}px`;
+      flyout.style.top = `${top}px`;
+    }
+    function cancelFlyoutTimers() {
+      if (openDelay) window.clearTimeout(openDelay);
+      if (dismissDelay) window.clearTimeout(dismissDelay);
+      openDelay = null;
+      dismissDelay = null;
+    }
+    function cancelFlyoutDismissal() {
+      if (dismissDelay) window.clearTimeout(dismissDelay);
+      dismissDelay = null;
+    }
+    function scheduleFlyoutDismissal() {
+      if (openDelay) window.clearTimeout(openDelay);
+      openDelay = null;
+      cancelFlyoutDismissal();
+      dismissDelay = window.setTimeout(closeFlyouts, 250);
+    }
+    function scheduleFlyoutOpen(kind, anchor) {
+      if (openDelay) window.clearTimeout(openDelay);
+      cancelFlyoutDismissal();
+      openDelay = window.setTimeout(() => { if (state.wake) openSecondaryFlyout(kind, anchor); }, 200);
+    }
+    function closeTertiaryFlyout() {
+      tertiaryFlyout.classList.remove("show");
+      $("#secondaryContent").querySelectorAll(".flyout-item.open").forEach((row) => row.classList.remove("open"));
+    }
+    function closeFlyouts() {
+      cancelFlyoutTimers();
+      closeTertiaryFlyout();
+      secondaryFlyout.classList.remove("show");
+      flyoutKind = null;
+    }
+    function toggleSecondaryFlyout(kind, anchor) {
+      if (secondaryFlyout.classList.contains("show") && flyoutKind === kind) closeFlyouts();
+      else openSecondaryFlyout(kind, anchor);
+    }
+    function openSecondaryFlyout(kind, anchor) {
+      cancelFlyoutTimers();
+      closeTertiaryFlyout();
+      flyoutKind = kind;
+      renderSecondaryFlyout();
+      positionFlyout(secondaryFlyout, anchor);
+    }
+    function renderSecondaryFlyout() {
+      const content = $("#secondaryContent");
+      if (flyoutKind === "lock") {
+        content.innerHTML = flyoutItem("同时防止自动锁屏", { selected: state.preventLock, attributes: 'data-lock="prevent"' })
+          + flyoutItem("允许系统自动锁屏", { selected: !state.preventLock, attributes: 'data-lock="allow"' });
+        content.querySelectorAll("[data-lock]").forEach((row) => row.onclick = () => {
+          state.preventLock = row.dataset.lock === "prevent";
+          renderSleepRule();
+          closeFlyouts();
+        });
+        return;
+      }
+      content.innerHTML = flyoutItem("无限期", { selected: state.sessionMode === "indefinite", attributes: 'data-mode="indefinite"' })
+        + flyoutItem("分钟", { selected: selectedUnit("minutes"), arrow: true, attributes: 'data-unit="minutes"' })
+        + flyoutItem(`小时${selectedUnit("hours") ? ` · ${state.duration}` : ""}`, { selected: selectedUnit("hours"), arrow: true, attributes: 'data-unit="hours"' })
+        + flyoutItem("当 App 正在运行时…", { selected: state.sessionMode === "application", arrow: true, attributes: 'data-mode="application"' });
+      content.querySelectorAll("[data-mode]").forEach((row) => {
+        row.onmouseenter = closeTertiaryFlyout;
+        row.onclick = () => { state.sessionMode = row.dataset.mode; renderSleepRule(); closeFlyouts(); };
+      });
+      content.querySelectorAll("[data-unit]").forEach((row) => {
+        row.onmouseenter = () => {
+          if (openDelay) window.clearTimeout(openDelay);
+          openDelay = window.setTimeout(() => openTertiaryFlyout(row.dataset.unit, row), 200);
+        };
+        row.onclick = () => openTertiaryFlyout(row.dataset.unit, row);
+      });
+    }
+    function openTertiaryFlyout(unit, anchor) {
+      if (openDelay) window.clearTimeout(openDelay);
+      openDelay = null;
+      $("#secondaryContent").querySelectorAll(".flyout-item.open").forEach((row) => row.classList.remove("open"));
+      anchor.classList.add("open");
+      const values = unit === "minutes" ? [1, 5, 10, 15, 20, 30, 45, 60] : [1, 2, 3, 4, 5, 8, 12, 24];
+      const suffix = unit === "minutes" ? "分钟" : "小时";
+      $("#tertiaryContent").innerHTML = values.map((value) => {
+        const label = `${value} ${suffix}`;
+        return flyoutItem(label, { selected: state.sessionMode === "duration" && state.duration === label, attributes: `data-choice="${label}"` });
+      }).join("") + '<div class="flyout-separator"></div>' + flyoutItem(`自定义${suffix}…`, { attributes: `data-choice="${unit === "minutes" ? "75 分钟" : "6 小时"}"` });
+      $("#tertiaryContent").querySelectorAll("[data-choice]").forEach((row) => row.onclick = () => {
+        state.sessionMode = "duration";
+        state.duration = row.dataset.choice;
+        renderSleepRule();
+        closeFlyouts();
+      });
+      positionFlyout(tertiaryFlyout, anchor);
+    }
+    function renderRail() {
+      $("#stepRail").innerHTML = steps.map((label, index) => {
+        const className = index === state.step ? "step active" : index < state.step ? "step done" : "step";
+        return `<div class="${className}"><span class="step-index">${index < state.step ? "✓" : index + 1}</span><span>${label}</span></div>`;
+      }).join("");
+    }
+    function choice(selected, title, note, attr) {
+      return `<div class="choice-card ${selected ? "selected" : ""}" ${attr || ""}><span class="radio ${selected ? "selected" : ""}"></span><span><b>${title}</b><small>${note}</small></span></div>`;
+    }
+    function renderStep() {
+      renderRail();
+      const content = $("#stepContent");
+      let html = "";
+      if (state.step === 0) {
+        html = `<span class="eyebrow">第 1 步，共 5 步</span><h2>欢迎使用 undercurrent</h2><p class="lead">这是一个安静驻留在菜单栏的小工具。先花一分钟完成设置，之后黑屏和休眠可以独立使用。</p><div class="feature-grid"><div class="feature"><span class="feature-icon">${icon("screen")}</span><b>关闭所有屏幕</b><p>保留电脑和任务运行，只关闭显示器输出。恢复必须使用你设置的快捷键。</p></div><div class="feature"><span class="feature-icon">${icon("moon")}</span><b>保持电脑唤醒</b><p>按无限期、分钟、小时或 App 条件阻止闲置休眠，并可选择是否阻止自动锁屏。</p></div></div>`;
+      } else if (state.step === 1) {
+        html = `<span class="eyebrow">第 2 步，共 5 步</span><h2>设置黑屏快捷键</h2><p class="lead">黑屏后鼠标点击、普通按键都不会恢复显示。请选择一个容易记住、又不容易误触的组合。</p><div class="shortcut-card"><div><b>当前快捷键</b><p>推荐保留默认组合；以后可以在菜单中修改。</p></div><div class="keycaps"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>Q</kbd></div></div><div class="choice-list">${choice(true,"⌃⌥Q","默认组合，左右手都容易完成")}${choice(false,"⌃⌥D","更接近 Display 的首字母，仅作方案预览")}</div>`;
+      } else if (state.step === 2) {
+        const dark = state.practice === 1 ? "dark" : "";
+        const status = state.practice === 0 ? `按一次 ${state.shortcut}，模拟关闭屏幕` : state.practice === 1 ? `再按一次 ${state.shortcut}，模拟恢复屏幕` : "练习完成：你已经知道如何恢复屏幕";
+        html = `<span class="eyebrow">第 3 步，共 5 步</span><h2>先练习，再启用黑屏</h2><p class="lead">这是模拟练习，不会真的关闭显示器。必须完成“关闭”和“恢复”两次按键，才能进入下一步。</p><div class="practice-card"><div class="monitors"><div class="monitor ${dark}"><div class="monitor-screen"></div><div class="monitor-stand"></div></div><div class="monitor ${dark}"><div class="monitor-screen"></div><div class="monitor-stand"></div></div></div><div class="practice-status ${state.practice === 2 ? "success" : ""}">${status}</div><div class="practice-actions"><button class="button ${state.practice < 2 ? "primary" : ""}" id="practiceButton">${state.practice < 2 ? `模拟按下 ${state.shortcut}` : "重新练习"}</button></div><div class="warning">真实黑屏后，必须再次使用快捷键 ${state.shortcut} 才能恢复屏幕显示。</div></div>`;
+      } else if (state.step === 3) {
+        html = `<span class="eyebrow">第 4 步，共 5 步</span><h2>设置默认休眠偏好</h2><p class="lead">这些选项只决定默认行为，不会在完成引导时自动开始一个防休眠会话。</p><div class="setting-list"><div class="setting-row"><span><b>保持唤醒时</b><small>是否同时阻止普通闲置锁屏</small></span><select id="lockPolicy"><option value="prevent">同时防止自动锁屏</option><option value="allow">允许系统自动锁屏</option></select></div><div class="setting-row"><span><b>默认结束条件</b><small>以后可以随时从菜单修改</small></span><select id="duration"><option>无限期</option><option>30 分钟</option><option selected>5 小时</option><option>当 App 正在运行时</option></select></div><div class="setting-row"><span><b>开机自启动</b><small>登录 macOS 后在菜单栏中运行</small></span><button class="switch on tiny-switch" id="startupSwitch" aria-label="开机自启动"></button></div></div>`;
+      } else {
+        html = `<span class="eyebrow">设置完成</span><h2>一切准备就绪</h2><p class="lead">完成后只会解锁黑屏功能并保存默认偏好，不会立刻黑屏，也不会自动开始防休眠。</p><div class="review"><div class="review-item"><span class="review-check">✓</span><span><b>黑屏快捷键：${state.shortcut}</b><small>已经完成关闭与恢复的模拟练习</small></span></div><div class="review-item"><span class="review-check">✓</span><span><b>${state.preventLock ? "同时防止自动锁屏" : "允许系统自动锁屏"}</b><small>默认结束条件：${state.duration}</small></span></div><div class="review-item"><span class="review-check">✓</span><span><b>${state.startup ? "开机自启动已开启" : "开机自启动已关闭"}</b><small>可以随时在系统区域修改</small></span></div></div>`;
+      }
+      content.innerHTML = html;
+      $("#backButton").disabled = state.step === 0;
+      $("#skipButton").style.visibility = state.step === 4 ? "hidden" : "visible";
+      $("#nextButton").textContent = state.step === 4 ? "完成设置" : "下一步";
+      $("#nextButton").disabled = state.step === 2 && state.practice < 2;
+      $("#footerNote").textContent = state.step === 2 && state.practice < 2 ? "完成两次按键练习后才能继续" : "";
+      bindStepActions();
+    }
+    function bindStepActions() {
+      const practice = $("#practiceButton");
+      if (practice) practice.onclick = () => { state.practice = state.practice === 2 ? 0 : state.practice + 1; renderStep(); };
+      const lock = $("#lockPolicy");
+      if (lock) { lock.value = state.preventLock ? "prevent" : "allow"; lock.onchange = () => state.preventLock = lock.value === "prevent"; }
+      const duration = $("#duration");
+      if (duration) { duration.value = state.duration; duration.onchange = () => state.duration = duration.value; }
+      const startup = $("#startupSwitch");
+      if (startup) startup.onclick = () => { state.startup = !state.startup; startup.classList.toggle("on", state.startup); };
+    }
+    function openGuide() { closeFlyouts(); state.step = 0; state.practice = 0; overlay.classList.remove("hidden"); renderStep(); }
+    function closeGuide(completed) {
+      overlay.classList.add("hidden");
+      if (completed) {
+        const toast = $("#toast");
+        toast.classList.add("show");
+        window.setTimeout(() => toast.classList.remove("show"), 2200);
+      }
+    }
+    $("#nextButton").onclick = () => {
+      if (state.step === 2 && state.practice < 2) return;
+      if (state.step < 4) { state.step += 1; renderStep(); }
+      else closeGuide(true);
+    };
+    $("#backButton").onclick = () => { if (state.step > 0) { state.step -= 1; renderStep(); } };
+    $("#skipButton").onclick = () => closeGuide(false);
+    wakeSwitch.onclick = () => setWake(!state.wake);
+    $("#toggleWake").onclick = () => setWake(!state.wake);
+    $("#toggleCondition").onclick = () => { closeFlyouts(); if (!state.wake) setWake(true); cycleSessionMode(); };
+    $("#launchGuide").onclick = openGuide;
+    $("#notesLaunch").onclick = openGuide;
+    $("#resetPrototype").onclick = () => { state.step = 0; state.practice = 0; state.preventLock = true; state.duration = "5 小时"; state.startup = true; state.sessionMode = "duration"; setWake(false); openGuide(); };
+    const conditionRule = $("#conditionRule");
+    const lockRule = $("#lockRule");
+    conditionRule.onclick = () => toggleSecondaryFlyout("condition", conditionRule);
+    lockRule.onclick = () => toggleSecondaryFlyout("lock", lockRule);
+    conditionRule.onmouseenter = () => scheduleFlyoutOpen("condition", conditionRule);
+    lockRule.onmouseenter = () => scheduleFlyoutOpen("lock", lockRule);
+    conditionRule.onmouseleave = scheduleFlyoutDismissal;
+    lockRule.onmouseleave = scheduleFlyoutDismissal;
+    secondaryFlyout.onmouseenter = cancelFlyoutDismissal;
+    secondaryFlyout.onmouseleave = scheduleFlyoutDismissal;
+    tertiaryFlyout.onmouseenter = cancelFlyoutDismissal;
+    tertiaryFlyout.onmouseleave = scheduleFlyoutDismissal;
+    document.addEventListener("pointerdown", (event) => {
+      if (!event.target.closest(".rule-row") && !event.target.closest(".flyout")) closeFlyouts();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!overlay.classList.contains("hidden") && state.step === 2 && event.ctrlKey && event.altKey && event.key.toLowerCase() === "q") {
+        event.preventDefault(); state.practice = Math.min(2, state.practice + 1); renderStep();
+      }
+      if (event.key === "Escape") {
+        if (tertiaryFlyout.classList.contains("show")) { closeTertiaryFlyout(); return; }
+        if (secondaryFlyout.classList.contains("show")) { closeFlyouts(); return; }
+        if (!overlay.classList.contains("hidden")) closeGuide(false);
+      }
+    });
+    setWake(false);
+  </script>
+</body>
+</html>

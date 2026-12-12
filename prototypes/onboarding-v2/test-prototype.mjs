@@ -1,0 +1,90 @@
+import { createRequire } from 'node:module';
+import { writeFile } from 'node:fs/promises';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+
+const base = 'http://127.0.0.1:4178/prototypes/onboarding-v2/';
+const browser = await chromium.launch({ headless: true, executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
+const desktop = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
+const checks = [];
+const check = (name, value) => { if (!value) throw new Error(name); checks.push(name); };
+
+await desktop.goto(base, { waitUntil: 'networkidle' });
+check('menu starts collapsed', await desktop.locator('#sleepSummary').isVisible() && !(await desktop.locator('#sleepDetails').isVisible()));
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-menu.png', fullPage: true });
+await desktop.locator('#wakeSwitch').click();
+check('wake settings expand when enabled', await desktop.locator('#sleepDetails').isVisible() && !(await desktop.locator('#sleepSummary').isVisible()));
+check('duration scopes both active effects', (await desktop.locator('#sleepDetails').textContent()).includes('剩余 5 小时内') && await desktop.locator('.effect-row').count() === 2);
+check('wake and lock effects are shown together', (await desktop.locator('#sleepDetails').textContent()).includes('防止电脑自动休眠') && (await desktop.locator('#sleepDetails').textContent()).includes('防止系统自动锁屏'));
+await desktop.locator('#lockRule').click();
+check('lock row opens two-choice submenu', await desktop.locator('#secondaryFlyout').isVisible() && await desktop.locator('#secondaryContent .flyout-item').count() === 2);
+await desktop.locator('[data-lock="allow"]').click();
+check('allow-lock selection updates current effect', (await desktop.locator('#lockEffect').textContent()).includes('自动锁屏按系统设置') && await desktop.locator('#menuPopover').isVisible());
+await desktop.locator('#lockRule').click();
+await desktop.locator('[data-lock="prevent"]').click();
+
+await desktop.locator('#conditionRule').hover();
+await desktop.waitForTimeout(230);
+check('hover opens four-condition submenu after delay', await desktop.locator('#secondaryFlyout').isVisible() && await desktop.locator('#secondaryContent .flyout-item').count() === 4);
+await desktop.locator('#secondaryFlyout').hover();
+await desktop.waitForTimeout(80);
+check('moving from parent into submenu keeps it open', await desktop.locator('#secondaryFlyout').isVisible());
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-condition-menu.png', fullPage: true });
+await desktop.locator('[data-unit="hours"]').hover();
+await desktop.waitForTimeout(230);
+check('hours opens preset menu after delay', await desktop.locator('#tertiaryFlyout').isVisible() && await desktop.locator('#tertiaryContent [data-choice]').count() === 9);
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-hours-menu.png', fullPage: true });
+await desktop.keyboard.press('Escape');
+check('first Escape closes only preset menu', !(await desktop.locator('#tertiaryFlyout').isVisible()) && await desktop.locator('#secondaryFlyout').isVisible());
+await desktop.keyboard.press('Escape');
+check('second Escape closes condition menu', !(await desktop.locator('#secondaryFlyout').isVisible()));
+
+await desktop.locator('#conditionRule').hover();
+await desktop.waitForTimeout(230);
+await desktop.locator('.design-notes h1').hover();
+await desktop.waitForTimeout(280);
+check('leaving parent and submenu dismisses after grace period', !(await desktop.locator('#secondaryFlyout').isVisible()));
+
+await desktop.locator('#conditionRule').click();
+await desktop.locator('[data-mode="indefinite"]').click();
+check('indefinite selection rewrites scope and keeps main menu', (await desktop.locator('#runtimeScope').textContent()).includes('直到你手动关闭前') && await desktop.locator('#menuPopover').isVisible());
+await desktop.locator('#conditionRule').click();
+await desktop.locator('[data-mode="application"]').click();
+check('application selection rewrites scope', (await desktop.locator('#runtimeScope').textContent()).includes('Trae 或 Xcode'));
+await desktop.locator('#conditionRule').click();
+await desktop.locator('[data-unit="hours"]').click();
+await desktop.locator('[data-choice="8 小时"]').click();
+check('preset selection updates summary and closes child menus', (await desktop.locator('#runtimeScope').textContent()).includes('8 小时') && !(await desktop.locator('#secondaryFlyout').isVisible()) && !(await desktop.locator('#tertiaryFlyout').isVisible()));
+await desktop.locator('#conditionRule').click();
+await desktop.locator('[data-unit="hours"]').click();
+await desktop.locator('[data-choice="5 小时"]').click();
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-session-rules.png', fullPage: true });
+await desktop.locator('#launchGuide').click();
+check('five onboarding steps are visible', await desktop.locator('.step').count() === 5);
+check('welcome is first step', await desktop.locator('#stepContent h2').textContent() === '欢迎使用 undercurrent');
+await desktop.locator('#nextButton').click();
+check('shortcut step renders default shortcut', (await desktop.locator('#stepContent').textContent()).includes('⌃⌥Q'));
+await desktop.locator('#nextButton').click();
+check('practice gates next button', await desktop.locator('#nextButton').isDisabled());
+await desktop.locator('#practiceButton').click();
+check('first practice darkens both monitors', await desktop.locator('.monitor.dark').count() === 2 && await desktop.locator('#nextButton').isDisabled());
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-practice.png', fullPage: true });
+await desktop.locator('#practiceButton').click();
+check('second practice unlocks next step', !(await desktop.locator('#nextButton').isDisabled()));
+await desktop.locator('#nextButton').click();
+check('sleep preferences do not auto-start session', (await desktop.locator('#stepContent').textContent()).includes('不会在完成引导时自动开始'));
+await desktop.locator('#nextButton').click();
+check('completion summarizes safety practice', (await desktop.locator('#stepContent').textContent()).includes('已经完成关闭与恢复的模拟练习'));
+await desktop.screenshot({ path: 'prototypes/onboarding-v2/preview-complete.png', fullPage: true });
+
+const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+await mobile.goto(base, { waitUntil: 'networkidle' });
+await mobile.locator('#launchGuide').click();
+check('mobile hides step rail', !(await mobile.locator('.step-rail').isVisible()));
+check('mobile dialog fits viewport', await mobile.locator('.assistant-window').evaluate((node) => node.getBoundingClientRect().right <= window.innerWidth));
+await mobile.screenshot({ path: 'prototypes/onboarding-v2/preview-mobile.png', fullPage: true });
+
+await writeFile('prototypes/onboarding-v2/test-results.json', JSON.stringify({ passed: checks.length, checks }, null, 2) + '\n');
+await browser.close();
+console.log(`PASS ${checks.length} prototype checks`);

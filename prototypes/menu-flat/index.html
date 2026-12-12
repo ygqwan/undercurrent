@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>undercurrent · 一级菜单交互原型</title>
+  <style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;color:#222936;background:#ecf2f8;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1479ff55;outline-offset:2px}button{color:inherit}button svg{flex-shrink:0}.loading{padding:60px;text-align:center;color:#728096}
+.prototype{--accent:#1479ff;--ink:#222936;--muted:#7b8593;--line:#78889925;min-height:100vh;background:radial-gradient(ellipse at 85% 12%,#e8efe9 0,transparent 44%),radial-gradient(ellipse at 8% 85%,#d8e6f5 0,transparent 55%),#eef3f8;color:var(--ink);position:relative;overflow-x:hidden}
+.prototype.dark{--ink:#e6eaf1;--muted:#a3acba;--line:#c5d1e327;background:radial-gradient(ellipse at 85% 12%,#233541 0,transparent 44%),#1c2532}
+.topbar{height:58px;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 34px;border-bottom:1px solid var(--line);background:#ffffff38}.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:650}.prototype-tag{font-size:11px;font-weight:500;color:var(--muted);padding:4px 8px;border:1px solid var(--line);border-radius:5px}.toolbar{display:flex;align-items:center;gap:10px}.toolbar button{border:1px solid var(--line);background:#ffffff65;padding:7px 12px;border-radius:7px;font-size:12px}.dark .toolbar button{background:#ffffff10}
+.workbench{max-width:1060px;margin:48px auto 40px;padding:0 30px;display:grid;grid-template-columns:420px 1fr;gap:100px;align-items:start}.menu-column{position:relative;z-index:10}.menu-label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;margin:0 0 14px 12px}.menu-label svg{color:var(--ink)}.menu-shell{position:relative;filter:drop-shadow(0 16px 27px #324b6817)}.menu-surface{padding:12px 10px 10px;border-radius:18px;background:#f7faffbb;border:1px solid #ffffff80;box-shadow:inset 0 1px 0 #ffffffaa;font-size:16px}.dark .menu-surface{background:#202936c9;border-color:#ffffff20;box-shadow:inset 0 1px 0 #ffffff15}
+.section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px 6px;font-size:12px;font-weight:600;color:var(--muted);min-height:32px}.section-heading:first-child{padding-top:4px}.divider{height:1px;background:var(--line);margin:9px 10px}.menu-row{display:flex;align-items:center;gap:8px;min-height:40px;width:100%;padding:7px 12px 7px 34px;border:0;background:transparent;border-radius:7px;text-align:left;position:relative;white-space:nowrap}.menu-row:not(:disabled):hover,.menu-row.open{background:var(--accent);color:white}.menu-row:disabled{color:var(--muted);opacity:.5}.menu-row .tick{position:absolute;left:12px;width:14px;height:14px}.row-label{flex:1;min-width:0}.row-meta{font-size:12px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis}.menu-row:hover .row-meta,.menu-row.open .row-meta{color:#ffffffba}.shortcut{font-size:13px;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}.menu-row:hover .shortcut{color:#ffffffad}.screen-line{display:flex;align-items:center;gap:4px;padding-left:34px}.screen-line:hover{background:none}.screen-label{border:0;background:transparent;text-align:left;padding:0;flex:0 1 auto}.screen-label:hover{color:var(--accent)}.help-button{position:relative;display:flex;align-items:center;border:0;background:transparent;color:var(--muted);padding:4px}.help-button:hover{color:var(--accent)}.hover-help{position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);width:308px;padding:12px 15px;background:#fafcff;color:#323d4d;font-size:12px;line-height:1.75;border:1px solid #d6e0eb;border-radius:9px;box-shadow:0 8px 25px #324b6822;white-space:normal;opacity:0;visibility:hidden;transition:opacity .15s;z-index:60;pointer-events:none}.hover-help:after{content:"";position:absolute;width:10px;height:10px;bottom:-6px;left:calc(50% - 5px);transform:rotate(45deg);background:#fafcff;border-right:1px solid #d6e0eb;border-bottom:1px solid #d6e0eb}.help-button:hover .hover-help,.help-button:focus-visible .hover-help{opacity:1;visibility:visible}
+.master-row{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px 8px 34px}.master-label{font-weight:600;font-size:16px;flex:1;white-space:nowrap}.switch{width:42px;height:25px;flex:0 0 42px;border:0;border-radius:20px;background:#aeb7c4;position:relative;padding:0;box-shadow:inset 0 0 0 1px #00000008;transition:background .16s}.switch.on{background:var(--accent)}.switch-thumb{position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;transition:transform .16s}.switch.on .switch-thumb{transform:translateX(17px)}
+.status-badge{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;line-height:20px;padding:0 7px;border-radius:5px;background:#20895110;color:#328663;white-space:nowrap;font-variant-numeric:tabular-nums;max-width:205px;overflow:hidden;text-overflow:ellipsis}.status-badge.stopped{background:#77899a0c;color:#95a0ad}.status-dot{width:4px;height:4px;border-radius:50%;background:currentColor;flex-shrink:0}.inline-badge{font-size:10px;padding:0 5px}.old-status{font-size:13px;color:var(--muted);padding:0 12px 8px 34px}.old-status.active{color:#328663}.compact .menu-row{min-height:34px;font-size:14px}.compact .master-row{min-height:42px}.compact .master-label{font-size:14px}
+.submenu-host{position:relative}.submenu{position:absolute;left:calc(100% + 7px);top:-9px;width:196px;z-index:40;padding:7px;border-radius:12px;background:#f8fbfff2;box-shadow:0 9px 28px #324b6829;border:1px solid #d8e2ed;backdrop-filter:blur(24px)}.dark .submenu{background:#273342ef;border-color:#ffffff25}.submenu .menu-row{padding-left:28px;min-height:35px;font-size:14px}.submenu .tick{left:9px}.submenu .divider{margin:5px 3px}.submenu.group-submenu{width:235px}.submenu .row-meta{font-size:11px}.submenu .submenu{left:calc(100% + 6px)}
+.inspector{padding-top:29px;position:relative;z-index:1}.inspector h1{font-size:22px;font-weight:650;line-height:1.5;margin:0 0 12px;letter-spacing:-.4px}.inspector p{font-size:13px;line-height:1.9;color:var(--muted);margin:0 0 23px}.inspector-block{padding:17px 0;border-top:1px solid var(--line)}.inspector-title{font-size:12px;font-weight:650;margin-bottom:12px}.scenario-buttons{display:flex;flex-wrap:wrap;gap:7px}.scenario-buttons button,.small-button{border:1px solid var(--line);border-radius:7px;padding:8px 11px;background:#ffffff65;font-size:12px}.dark .scenario-buttons button{background:#ffffff0d}.scenario-buttons button:disabled{opacity:.35}.app-runtime{display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-size:13px}.app-runtime-label{display:flex;align-items:center;gap:8px}.runtime-dot{width:6px;height:6px;border-radius:50%;background:#afb9c7}.runtime-dot.running{background:#469877}.mini-switch{transform:scale(.75);transform-origin:right center}.simulate-settings{display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-top:9px;color:var(--muted)}.simulate-settings select{padding:5px 9px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--ink);font-size:12px}.prototype-note{font-size:11px;line-height:1.8;color:var(--muted);padding-top:16px;border-top:1px solid var(--line)}
+.display-preview{display:flex;gap:12px;margin-top:17px}.monitor{height:80px;flex:1;position:relative;background:#ffffff88;border:1px solid #b9c7d866;border-radius:7px;box-shadow:0 3px 10px #62779509;overflow:hidden;transition:background .2s}.monitor:after{content:"";position:absolute;left:28%;right:28%;height:24px;top:17px;border-radius:3px;background:linear-gradient(#afc3da33 0 0) 0 0/100% 4px no-repeat,linear-gradient(#afc3da33 0 0) 0 10px/76% 3px no-repeat,linear-gradient(#afc3da33 0 0) 0 19px/92% 3px no-repeat}.monitor span{position:absolute;bottom:9px;font-size:10px;left:10px;color:#7b8b9e}.monitor.black{background:#18202a}.monitor.black:after{opacity:0}.monitor.black span{color:#748397}.menu-closed{padding:25px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:13px;text-align:center}.menu-closed button{margin-top:15px;border:0;border-radius:8px;padding:9px 14px;background:var(--accent);color:white}
+.dialog-overlay{position:fixed;inset:0;background:#1b2a432b;backdrop-filter:blur(4px);z-index:100;display:flex;align-items:center;justify-content:center;padding:24px}.dialog{width:min(570px,100%);background:#f6f8fcf5;border:1px solid #ffffffaa;border-radius:17px;box-shadow:0 24px 80px #22385230;color:#263143;overflow:hidden}.dark .dialog{background:#243140f5;border-color:#ffffff20;color:#e6eaf1}.dialog-bar{height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 13px}.window-lights{display:flex;gap:7px;align-items:center}.window-lights i,.window-lights button{display:block;width:11px;height:11px;border-radius:50%;border:1px solid #0001;padding:0}.window-lights button{background:#ff756d}.window-lights i:nth-child(2){background:#edc24e}.window-lights i:nth-child(3){background:#55bd75}.dialog-bar-title{font-size:11px;font-weight:600;color:var(--muted)}.dialog-body{padding:12px 24px 21px}.dialog h2{font-size:23px;margin:0 0 9px;font-weight:650}.dialog-summary{font-size:12px;color:#378764;margin-bottom:16px}.search-box{position:relative;display:flex;align-items:center;gap:8px;background:#ffffffa8;border:1px solid #bdcbdc;border-radius:8px;padding:8px 10px}.dark .search-box{background:#ffffff0a;border-color:#ffffff30}.search-box svg{color:var(--muted)}.search-box input{width:100%;border:0;background:transparent;outline:0;color:inherit;font-size:13px}.filter-tabs{display:flex;gap:2px;padding:3px;background:#6b7f9a13;border-radius:7px;margin:12px 0}.filter-tabs button{flex:1;padding:5px 7px;border:0;border-radius:5px;background:transparent;font-size:11px;color:var(--muted)}.filter-tabs button.selected{background:#ffffffcc;box-shadow:0 1px 3px #334b6917;color:var(--ink)}.app-list{max-height:245px;min-height:205px;overflow:auto;border:1px solid var(--line);border-radius:7px;background:#ffffff88}.dark .app-list{background:#ffffff05}.app-row{display:flex;align-items:center;gap:12px;padding:13px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13px}.app-row:last-child{border-bottom:0}.app-row:hover{background:#1479ff08}.app-row input{accent-color:var(--accent);width:15px;height:15px;flex-shrink:0;margin:0}.app-icon{width:25px;height:25px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:#8ba6c522;color:#526f93}.app-row-name{flex:1;min-width:0}.running-label{font-size:11px;color:#3d8d68}.not-running{color:var(--muted)}.empty-apps{padding:50px 15px;text-align:center;font-size:13px;color:var(--muted)}.dialog-rule{font-size:11px;line-height:1.8;color:var(--muted);margin:15px 0 16px}.dialog-buttons{display:flex;justify-content:flex-end;gap:8px}.button{padding:8px 13px;border:1px solid var(--line);border-radius:7px;background:#ffffff9e;font-size:12px;color:var(--ink)}.button.primary{background:var(--accent);color:white;border-color:transparent}.button:disabled{opacity:.4}.custom-form{display:flex;align-items:center;gap:12px;margin:22px 0}.custom-form input{width:160px;border:1px solid #bdcbdc;border-radius:7px;padding:10px;background:#ffffff9e;color:inherit}.form-error{font-size:12px;color:#bd4d55;margin:10px 0}.about-icon{width:62px;height:62px;border-radius:15px;background:#1479ff12;color:var(--accent);display:flex;align-items:center;justify-content:center;margin:4px 0 16px}.about-body{font-size:13px;line-height:1.9;color:var(--muted);margin:14px 0}.about-link{font-size:12px;color:var(--accent);background:transparent;border:0;padding:8px 0;text-align:left}.shortcut-modifiers{display:flex;flex-wrap:wrap;gap:7px;margin:20px 0 16px}.shortcut-modifiers button{border:1px solid var(--line);padding:7px 10px;background:#ffffff80;border-radius:6px;font-size:12px}.shortcut-modifiers button.selected{border-color:var(--accent);color:var(--accent);background:#1479ff09}.shortcut-key{display:flex;gap:12px;align-items:center;font-size:13px}.shortcut-key select{padding:8px;border:1px solid var(--line);background:white;border-radius:6px}
+.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#26374aeb;color:white;font-size:12px;padding:11px 17px;border-radius:8px;box-shadow:0 8px 30px #26374a22;z-index:120;max-width:90vw;text-align:center}.status-debug{font-size:11px;color:var(--muted);line-height:1.8;padding-top:9px}
+@media(max-width:950px){.workbench{grid-template-columns:minmax(300px,420px);max-width:480px;gap:26px;padding:0 20px;margin-top:25px}.inspector{padding-top:0}.submenu{left:auto;right:0;top:calc(100% + 3px)}.submenu .submenu{left:10px;right:auto;top:calc(100% + 3px)}.topbar{padding:0 18px}.toolbar button{padding:6px 8px}.prototype-tag{display:none}.workbench>.menu-column{width:100%}.dialog-overlay{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.hover-help{text-align:left}.menu-row.keeping-row{padding-left:58px}.menu-row.keeping-row .tick{left:36px}
+.dark .status-badge{color:#81cdb0;background:#55af8817}.dark .status-badge.stopped{color:#9aa9bc;background:#ffffff08}.dark .running-label,.dark .dialog-summary{color:#81cdb0}.dark .not-running{color:var(--muted)}.dark .filter-tabs button.selected{background:#ffffff20;color:var(--ink)}.dark .button{background:#ffffff13;color:var(--ink)}.dark .button.primary{background:var(--accent);color:white}.dark .custom-form input,.dark .shortcut-key select{background:#ffffff0d;color:var(--ink);border-color:#ffffff25}.dark .shortcut-modifiers button{background:#ffffff0d;color:var(--ink)}.dark .shortcut-modifiers button.selected{color:#91baff}
+.wake-panel{border-radius:10px;background:#e6eef858;box-shadow:inset 0 0 0 1px #7a95b324;padding-bottom:7px;margin:3px 0}.wake-panel .master-row{padding-top:10px;padding-bottom:10px}.wake-dependent{border-top:1px solid var(--line);padding-top:6px}.dependent-caption{display:flex;align-items:center;gap:5px;padding:3px 12px 4px 58px;min-height:27px;font-size:11px;font-weight:500;color:var(--muted)}.dependent-caption .help-button{padding:1px 3px}.lock-choice{display:flex;align-items:center;width:100%;position:relative;min-height:33px;padding:5px 12px 5px 58px;text-align:left;border:0;border-radius:6px;background:transparent;font-size:15px;line-height:1.35}.lock-choice.selected{font-weight:500}.lock-choice:hover:not(:disabled){background:#1479ff0c}.radio-mark{position:absolute;left:36px;width:14px;height:14px;border:1px solid #8c97a8;border-radius:50%;background:#ffffff8c}.lock-choice.selected .radio-mark{background:var(--accent);border-color:var(--accent)}.lock-choice.selected .radio-mark:after{content:"";position:absolute;left:4px;top:4px;width:4px;height:4px;background:white;border-radius:50%}.lock-choice:disabled{color:var(--muted);opacity:.5}.wake-dependent.disabled .dependent-caption{opacity:.5}.dependent-divider{height:1px;background:var(--line);margin:8px 12px 2px 34px}.keeping-caption{padding-bottom:1px;min-height:23px}.wake-panel .menu-row{min-height:36px}.compact .wake-panel .menu-row{min-height:32px}.compact .lock-choice{font-size:14px;min-height:30px}.switch:disabled{opacity:.45}.dark .wake-panel{background:#32405636;box-shadow:inset 0 0 0 1px #b6c9e022}.dark .radio-mark{background:#ffffff08}.dark .lock-choice.selected .radio-mark{background:var(--accent)}
+
+</style>
+</head>
+<body>
+  <div id="root"><div class="loading">正在加载交互原型…</div></div>
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/react@18.3.1/umd/react.development.js" crossorigin="anonymous"></script>
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/react-dom@18.3.1/umd/react-dom.development.js" crossorigin="anonymous"></script>
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+  <script>window.BRAND_MENU_PATHS=[{"d": "M 6 5 L 6 13 C 6 17 8.5 19.5 12 19.5 C 15.5 19.5 18 17 18 13 L 18 5", "width": 2, "opacity": 1}, {"d": "M 3.5 11.5 C 6 9.8 8 9.8 10.5 11.5 C 13 13.2 15 13.2 17.5 11.5 C 19 10.5 20 10 21 10", "width": 1.65, "opacity": 1}];</script>
+  <script type="text/babel">
+    window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+      "statusPlacement": "标题右侧",
+      "showStoppedStatus": false,
+      "flatMenu": true,
+      "compact": false,
+      "dark": false,
+      "accentColor": "#1479ff"
+    }/*EDITMODE-END*/;
+  </script>
+  <script type="text/babel">
+/* BEGIN USAGE */
+/* END USAGE */
+const MAC_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro", "Helvetica Neue", sans-serif';
+function MacGlass({ children, radius = 296, dark = false, style = {} }) {
+  return (
+    <div style={{ position: 'relative', borderRadius: radius, ...style }}>
+      <div style={{
+        position: 'absolute', inset: 0, borderRadius: radius,
+        background: dark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.35)',
+        backdropFilter: 'blur(40px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(40px) saturate(180%)',
+        border: dark ? '0.5px solid rgba(255,255,255,0.12)' : '0.5px solid rgba(255,255,255,0.6)',
+        boxShadow: dark
+          ? '0 8px 40px rgba(0,0,0,0.2)'
+          : '0 8px 40px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.4)',
+      }} />
+      <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
+    </div>
+  );
+}
+function MacTrafficLights({ style = {} }) {
+  const dot = (bg) => (
+    <div style={{
+      width: 14, height: 14, borderRadius: '50%', background: bg,
+      border: '0.5px solid rgba(0,0,0,0.1)',
+    }} />
+  );
+  return (
+    <div style={{ display: 'flex', gap: 9, alignItems: 'center', padding: 1, ...style }}>
+      {dot('#ff736a')}{dot('#febc2e')}{dot('#19c332')}
+    </div>
+  );
+}
+function MacToolbar({ title = 'Folder' }) {
+  return (
+    <div style={{
+      display: 'flex', gap: 8, alignItems: 'center', padding: 8, flexShrink: 0,
+    }}>
+      {/* title */}
+      <div style={{
+        fontFamily: MAC_FONT, fontSize: 15, fontWeight: 700,
+        color: 'rgba(0,0,0,0.85)', whiteSpace: 'nowrap', paddingLeft: 8,
+      }}>{title}</div>
+      <div style={{ flex: 1 }} />
+      {/* single action */}
+      <MacGlass>
+        <div style={{
+          width: 36, height: 36, display: 'flex',
+          alignItems: 'center', justifyContent: 'center',
+        }}>
+          <div style={{ width: 14, height: 14, borderRadius: '50%', background: '#4c4c4c', opacity: 0.4 }} />
+        </div>
+      </MacGlass>
+      {/* search */}
+      <MacGlass>
+        <div style={{
+          width: 140, height: 36, display: 'flex', alignItems: 'center',
+          gap: 6, padding: '0 12px',
+        }}>
+          <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+            <circle cx="5.5" cy="5.5" r="4" stroke="#727272" strokeWidth="1.5"/>
+            <path d="M8.5 8.5l3 3" stroke="#727272" strokeWidth="1.5" strokeLinecap="round"/>
+          </svg>
+          <span style={{
+            fontFamily: MAC_FONT, fontSize: 13, fontWeight: 500, color: '#727272',
+          }}>Search</span>
+        </div>
+      </MacGlass>
+    </div>
+  );
+}
+function MacSidebarItem({ label, selected = false }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', gap: 6,
+      height: 24, padding: '4px 10px 4px 6px', margin: '0 10px',
+      borderRadius: 8, position: 'relative',
+      fontFamily: MAC_FONT, fontSize: 11, fontWeight: 500,
+    }}>
+      {selected && (
+        <div style={{
+          position: 'absolute', inset: 0, borderRadius: 8,
+          background: 'rgba(0,0,0,0.11)', mixBlendMode: 'multiply',
+        }} />
+      )}
+      <div style={{
+        width: 14, height: 14, borderRadius: '50%',
+        background: selected ? '#007aff' : 'rgba(0,0,0,0.4)',
+        opacity: selected ? 1 : 0.5, flexShrink: 0, position: 'relative',
+      }} />
+      <span style={{ color: 'rgba(0,0,0,0.85)', position: 'relative' }}>{label}</span>
+    </div>
+  );
+}
+function MacSidebar({ children }) {
+  return (
+    <div style={{
+      width: 220, height: '100%', padding: 8, flexShrink: 0,
+      position: 'relative', display: 'flex', flexDirection: 'column',
+    }}>
+      {/* glass panel */}
+      <div style={{
+        position: 'absolute', inset: 8, borderRadius: 18,
+        background: 'rgba(210,225,245,0.45)',
+        backdropFilter: 'blur(50px) saturate(200%)',
+        WebkitBackdropFilter: 'blur(50px) saturate(200%)',
+        border: '0.5px solid rgba(255,255,255,0.5)',
+        boxShadow: '0 8px 40px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.35)',
+      }} />
+      {/* content */}
+      <div style={{
+        position: 'relative', zIndex: 1, padding: '10px 0',
+        display: 'flex', flexDirection: 'column', gap: 2,
+      }}>
+        {/* window controls + sidebar toggle */}
+        <div style={{
+          height: 32, display: 'flex', alignItems: 'center',
+          justifyContent: 'space-between', padding: '0 10px', marginBottom: 4,
+        }}>
+          <MacTrafficLights />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+function MacSidebarHeader({ title }) {
+  return (
+    <div style={{
+      padding: '14px 18px 5px',
+      fontFamily: MAC_FONT, fontSize: 11, fontWeight: 700,
+      color: 'rgba(0,0,0,0.5)',
+    }}>{title}</div>
+  );
+}
+function MacWindow({
+  width = 900, height = 600, title = 'Folder',
+  sidebar, children,
+}) {
+  return (
+    <div style={{
+      width, height, borderRadius: 26, overflow: 'hidden',
+      background: '#fff',
+      border: '1px solid #DEE0E3',
+      display: 'flex', position: 'relative',
+      fontFamily: MAC_FONT,
+    }}>
+      <MacSidebar>{sidebar}</MacSidebar>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <MacToolbar title={title} />
+        <div style={{ flex: 1, overflow: 'auto', padding: '4px 8px' }}>
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+Object.assign(window, {
+  MacWindow, MacSidebar, MacSidebarItem, MacSidebarHeader,
+  MacToolbar, MacGlass, MacTrafficLights,
+});
+/* BEGIN USAGE */
+/* END USAGE */
+const __TWEAKS_STYLE = `
+  .twk-panel{position:fixed;right:16px;bottom:16px;z-index:2147483646;width:280px;
+    max-height:calc(100vh - 32px);display:flex;flex-direction:column;
+    transform:scale(var(--dc-inv-zoom,1));transform-origin:bottom right;
+    background:rgba(250,249,247,.78);color:#29261b;
+    -webkit-backdrop-filter:blur(24px) saturate(160%);backdrop-filter:blur(24px) saturate(160%);
+    border:.5px solid rgba(255,255,255,.6);border-radius:14px;
+    box-shadow:0 1px 0 rgba(255,255,255,.5) inset,0 12px 40px rgba(0,0,0,.18);
+    font:11.5px/1.4 ui-sans-serif,system-ui,-apple-system,sans-serif;overflow:hidden}
+  .twk-hd{display:flex;align-items:center;justify-content:space-between;
+    padding:10px 8px 10px 14px;cursor:move;user-select:none}
+  .twk-hd b{font-size:12px;font-weight:600;letter-spacing:.01em}
+  .twk-x{appearance:none;border:0;background:transparent;color:rgba(41,38,27,.55);
+    width:22px;height:22px;border-radius:6px;cursor:default;font-size:13px;line-height:1}
+  .twk-x:hover{background:rgba(0,0,0,.06);color:#29261b}
+  .twk-body{padding:2px 14px 14px;display:flex;flex-direction:column;gap:10px;
+    overflow-y:auto;overflow-x:hidden;min-height:0;
+    scrollbar-width:thin;scrollbar-color:rgba(0,0,0,.15) transparent}
+  .twk-body::-webkit-scrollbar{width:8px}
+  .twk-body::-webkit-scrollbar-track{background:transparent;margin:2px}
+  .twk-body::-webkit-scrollbar-thumb{background:rgba(0,0,0,.15);border-radius:4px;
+    border:2px solid transparent;background-clip:content-box}
+  .twk-body::-webkit-scrollbar-thumb:hover{background:rgba(0,0,0,.25);
+    border:2px solid transparent;background-clip:content-box}
+  .twk-row{display:flex;flex-direction:column;gap:5px}
+  .twk-row-h{flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
+  .twk-lbl{display:flex;justify-content:space-between;align-items:baseline;
+    color:rgba(41,38,27,.72)}
+  .twk-lbl>span:first-child{font-weight:500}
+  .twk-val{color:rgba(41,38,27,.5);font-variant-numeric:tabular-nums}
+  .twk-sect{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+    color:rgba(41,38,27,.45);padding:10px 0 0}
+  .twk-sect:first-child{padding-top:0}
+  .twk-field{appearance:none;box-sizing:border-box;width:100%;min-width:0;height:26px;padding:0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;
+    background:rgba(255,255,255,.6);color:inherit;font:inherit;outline:none}
+  .twk-field:focus{border-color:rgba(0,0,0,.25);background:rgba(255,255,255,.85)}
+  select.twk-field{padding-right:22px;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='rgba(0,0,0,.5)' d='M0 0h10L5 6z'/></svg>");
+    background-repeat:no-repeat;background-position:right 8px center}
+  .twk-slider{appearance:none;-webkit-appearance:none;width:100%;height:4px;margin:6px 0;
+    border-radius:999px;background:rgba(0,0,0,.12);outline:none}
+  .twk-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:14px;height:14px;border-radius:50%;background:#fff;
+    border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+  .twk-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;
+    background:#fff;border:.5px solid rgba(0,0,0,.12);box-shadow:0 1px 3px rgba(0,0,0,.2);cursor:default}
+  .twk-seg{position:relative;display:flex;padding:2px;border-radius:8px;
+    background:rgba(0,0,0,.06);user-select:none}
+  .twk-seg-thumb{position:absolute;top:2px;bottom:2px;border-radius:6px;
+    background:rgba(255,255,255,.9);box-shadow:0 1px 2px rgba(0,0,0,.12);
+    transition:left .15s cubic-bezier(.3,.7,.4,1),width .15s}
+  .twk-seg.dragging .twk-seg-thumb{transition:none}
+  .twk-seg button{appearance:none;position:relative;z-index:1;flex:1;border:0;
+    background:transparent;color:inherit;font:inherit;font-weight:500;min-height:22px;
+    border-radius:6px;cursor:default;padding:4px 6px;line-height:1.2;
+    overflow-wrap:anywhere}
+  .twk-toggle{position:relative;width:32px;height:18px;border:0;border-radius:999px;
+    background:rgba(0,0,0,.15);transition:background .15s;cursor:default;padding:0}
+  .twk-toggle[data-on="1"]{background:#34c759}
+  .twk-toggle i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+  .twk-toggle[data-on="1"] i{transform:translateX(14px)}
+  .twk-num{display:flex;align-items:center;box-sizing:border-box;min-width:0;height:26px;padding:0 0 0 8px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:7px;background:rgba(255,255,255,.6)}
+  .twk-num-lbl{font-weight:500;color:rgba(41,38,27,.6);cursor:ew-resize;
+    user-select:none;padding-right:8px}
+  .twk-num input{flex:1;min-width:0;height:100%;border:0;background:transparent;
+    font:inherit;font-variant-numeric:tabular-nums;text-align:right;padding:0 8px 0 0;
+    outline:none;color:inherit;-moz-appearance:textfield}
+  .twk-num input::-webkit-inner-spin-button,.twk-num input::-webkit-outer-spin-button{
+    -webkit-appearance:none;margin:0}
+  .twk-num-unit{padding-right:8px;color:rgba(41,38,27,.45)}
+  .twk-btn{appearance:none;height:26px;padding:0 12px;border:0;border-radius:7px;
+    background:rgba(0,0,0,.78);color:#fff;font:inherit;font-weight:500;cursor:default}
+  .twk-btn:hover{background:rgba(0,0,0,.88)}
+  .twk-btn.secondary{background:rgba(0,0,0,.06);color:inherit}
+  .twk-btn.secondary:hover{background:rgba(0,0,0,.1)}
+  .twk-swatch{appearance:none;-webkit-appearance:none;width:56px;height:22px;
+    border:.5px solid rgba(0,0,0,.1);border-radius:6px;padding:0;cursor:default;
+    background:transparent;flex-shrink:0}
+  .twk-swatch::-webkit-color-swatch-wrapper{padding:0}
+  .twk-swatch::-webkit-color-swatch{border:0;border-radius:5.5px}
+  .twk-swatch::-moz-color-swatch{border:0;border-radius:5.5px}
+  .twk-chips{display:flex;gap:6px}
+  .twk-chip{position:relative;appearance:none;flex:1;min-width:0;height:46px;
+    padding:0;border:0;border-radius:6px;overflow:hidden;cursor:default;
+    box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.06);
+    transition:transform .12s cubic-bezier(.3,.7,.4,1),box-shadow .12s}
+  .twk-chip:hover{transform:translateY(-1px);
+    box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 4px 10px rgba(0,0,0,.12)}
+  .twk-chip[data-on="1"]{box-shadow:0 0 0 1.5px rgba(0,0,0,.85),
+    0 2px 6px rgba(0,0,0,.15)}
+  .twk-chip>span{position:absolute;top:0;bottom:0;right:0;width:34%;
+    display:flex;flex-direction:column;box-shadow:-1px 0 0 rgba(0,0,0,.1)}
+  .twk-chip>span>i{flex:1;box-shadow:0 -1px 0 rgba(0,0,0,.1)}
+  .twk-chip>span>i:first-child{box-shadow:none}
+  .twk-chip svg{position:absolute;top:6px;left:6px;width:13px;height:13px;
+    filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+`;
+function useTweaks(defaults) {
+  const [values, setValues] = React.useState(defaults);
+  const setTweak = React.useCallback((keyOrEdits, val) => {
+    const edits = typeof keyOrEdits === 'object' && keyOrEdits !== null
+      ? keyOrEdits : { [keyOrEdits]: val };
+    setValues((prev) => ({ ...prev, ...edits }));
+    window.parent.postMessage({ type: 'miaoda:tweaks:set-keys', edits }, '*');
+    window.dispatchEvent(new CustomEvent('tweakchange', { detail: edits }));
+  }, []);
+  return [values, setTweak];
+}
+function TweaksPanel({ title = 'Tweaks', children }) {
+  const [open, setOpen] = React.useState(false);
+  const dragRef = React.useRef(null);
+  const offsetRef = React.useRef({ x: 16, y: 16 });
+  const PAD = 16;
+  const clampToViewport = React.useCallback(() => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const w = panel.offsetWidth, h = panel.offsetHeight;
+    const maxRight = Math.max(PAD, window.innerWidth - w - PAD);
+    const maxBottom = Math.max(PAD, window.innerHeight - h - PAD);
+    offsetRef.current = {
+      x: Math.min(maxRight, Math.max(PAD, offsetRef.current.x)),
+      y: Math.min(maxBottom, Math.max(PAD, offsetRef.current.y)),
+    };
+    panel.style.right = offsetRef.current.x + 'px';
+    panel.style.bottom = offsetRef.current.y + 'px';
+  }, []);
+  React.useEffect(() => {
+    if (!open) return;
+    clampToViewport();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', clampToViewport);
+      return () => window.removeEventListener('resize', clampToViewport);
+    }
+    const ro = new ResizeObserver(clampToViewport);
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
+  }, [open, clampToViewport]);
+  React.useEffect(() => {
+    const onMsg = (e) => {
+      const t = e?.data?.type;
+      if (t === 'miaoda:tweaks:activate') setOpen(true);
+      else if (t === 'miaoda:tweaks:deactivate') setOpen(false);
+    };
+    window.addEventListener('message', onMsg);
+    window.parent.postMessage({ type: 'miaoda:tweaks:available' }, '*');
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
+  const dismiss = () => {
+    setOpen(false);
+    window.parent.postMessage({ type: 'miaoda:tweaks:dismissed' }, '*');
+  };
+  const onDragStart = (e) => {
+    const panel = dragRef.current;
+    if (!panel) return;
+    const r = panel.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    const startRight = window.innerWidth - r.right;
+    const startBottom = window.innerHeight - r.bottom;
+    const move = (ev) => {
+      offsetRef.current = {
+        x: startRight - (ev.clientX - sx),
+        y: startBottom - (ev.clientY - sy),
+      };
+      clampToViewport();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  if (!open) return null;
+  return (
+    <>
+      <style>{__TWEAKS_STYLE}</style>
+      <div ref={dragRef} className="twk-panel" data-miaoda-chrome=""
+           style={{ right: offsetRef.current.x, bottom: offsetRef.current.y }}>
+        <div className="twk-hd" onMouseDown={onDragStart}>
+          <b>{title}</b>
+          <button className="twk-x" aria-label="Close tweaks"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={dismiss}>✕</button>
+        </div>
+        <div className="twk-body">
+          {children}
+        </div>
+      </div>
+    </>
+  );
+}
+function TweakSection({ label, children }) {
+  return (
+    <>
+      <div className="twk-sect">{label}</div>
+      {children}
+    </>
+  );
+}
+function TweakRow({ label, value, children, inline = false }) {
+  return (
+    <div className={inline ? 'twk-row twk-row-h' : 'twk-row'}>
+      <div className="twk-lbl">
+        <span>{label}</span>
+        {value != null && <span className="twk-val">{value}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+function TweakSlider({ label, value, min = 0, max = 100, step = 1, unit = '', onChange }) {
+  return (
+    <TweakRow label={label} value={`${value}${unit}`}>
+      <input type="range" className="twk-slider" min={min} max={max} step={step}
+             value={value} onChange={(e) => onChange(Number(e.target.value))} />
+    </TweakRow>
+  );
+}
+function TweakToggle({ label, value, onChange }) {
+  return (
+    <div className="twk-row twk-row-h">
+      <div className="twk-lbl"><span>{label}</span></div>
+      <button type="button" className="twk-toggle" data-on={value ? '1' : '0'}
+              role="switch" aria-checked={!!value}
+              onClick={() => onChange(!value)}><i /></button>
+    </div>
+  );
+}
+function TweakRadio({ label, value, options, onChange }) {
+  const trackRef = React.useRef(null);
+  const [dragging, setDragging] = React.useState(false);
+  const valueRef = React.useRef(value);
+  valueRef.current = value;
+  const labelLen = (o) => String(typeof o === 'object' ? o.label : o).length;
+  const maxLen = options.reduce((m, o) => Math.max(m, labelLen(o)), 0);
+  const fitsAsSegments = maxLen <= ({ 2: 16, 3: 10 }[options.length] ?? 0);
+  if (!fitsAsSegments) {
+    const resolve = (s) => {
+      const m = options.find((o) => String(typeof o === 'object' ? o.value : o) === s);
+      return m === undefined ? s : typeof m === 'object' ? m.value : m;
+    };
+    return <TweakSelect label={label} value={value} options={options}
+                        onChange={(s) => onChange(resolve(s))} />;
+  }
+  const opts = options.map((o) => (typeof o === 'object' ? o : { value: o, label: o }));
+  const idx = Math.max(0, opts.findIndex((o) => o.value === value));
+  const n = opts.length;
+  const segAt = (clientX) => {
+    const r = trackRef.current.getBoundingClientRect();
+    const inner = r.width - 4;
+    const i = Math.floor(((clientX - r.left - 2) / inner) * n);
+    return opts[Math.max(0, Math.min(n - 1, i))].value;
+  };
+  const onPointerDown = (e) => {
+    setDragging(true);
+    const v0 = segAt(e.clientX);
+    if (v0 !== valueRef.current) onChange(v0);
+    const move = (ev) => {
+      if (!trackRef.current) return;
+      const v = segAt(ev.clientX);
+      if (v !== valueRef.current) onChange(v);
+    };
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <TweakRow label={label}>
+      <div ref={trackRef} role="radiogroup" onPointerDown={onPointerDown}
+           className={dragging ? 'twk-seg dragging' : 'twk-seg'}>
+        <div className="twk-seg-thumb"
+             style={{ left: `calc(2px + ${idx} * (100% - 4px) / ${n})`,
+                      width: `calc((100% - 4px) / ${n})` }} />
+        {opts.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </TweakRow>
+  );
+}
+function TweakSelect({ label, value, options, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <select className="twk-field" value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map((o) => {
+          const v = typeof o === 'object' ? o.value : o;
+          const l = typeof o === 'object' ? o.label : o;
+          return <option key={v} value={v}>{l}</option>;
+        })}
+      </select>
+    </TweakRow>
+  );
+}
+function TweakText({ label, value, placeholder, onChange }) {
+  return (
+    <TweakRow label={label}>
+      <input className="twk-field" type="text" value={value} placeholder={placeholder}
+             onChange={(e) => onChange(e.target.value)} />
+    </TweakRow>
+  );
+}
+function TweakNumber({ label, value, min, max, step = 1, unit = '', onChange }) {
+  const clamp = (n) => {
+    if (min != null && n < min) return min;
+    if (max != null && n > max) return max;
+    return n;
+  };
+  const startRef = React.useRef({ x: 0, val: 0 });
+  const onScrubStart = (e) => {
+    e.preventDefault();
+    startRef.current = { x: e.clientX, val: value };
+    const decimals = (String(step).split('.')[1] || '').length;
+    const move = (ev) => {
+      const dx = ev.clientX - startRef.current.x;
+      const raw = startRef.current.val + dx * step;
+      const snapped = Math.round(raw / step) * step;
+      onChange(clamp(Number(snapped.toFixed(decimals))));
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="twk-num">
+      <span className="twk-num-lbl" onPointerDown={onScrubStart}>{label}</span>
+      <input type="number" value={value} min={min} max={max} step={step}
+             onChange={(e) => onChange(clamp(Number(e.target.value)))} />
+      {unit && <span className="twk-num-unit">{unit}</span>}
+    </div>
+  );
+}
+function __twkIsLight(hex) {
+  const h = String(hex).replace('#', '');
+  const x = h.length === 3 ? h.replace(/./g, (c) => c + c) : h.padEnd(6, '0');
+  const n = parseInt(x.slice(0, 6), 16);
+  if (Number.isNaN(n)) return true;
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return r * 299 + g * 587 + b * 114 > 148000;
+}
+const __TwkCheck = ({ light }) => (
+  <svg viewBox="0 0 14 14" aria-hidden="true">
+    <path d="M3 7.2 5.8 10 11 4.2" fill="none" strokeWidth="2.2"
+          strokeLinecap="round" strokeLinejoin="round"
+          stroke={light ? 'rgba(0,0,0,.78)' : '#fff'} />
+  </svg>
+);
+function TweakColor({ label, value, options, onChange }) {
+  if (!options || !options.length) {
+    return (
+      <div className="twk-row twk-row-h">
+        <div className="twk-lbl"><span>{label}</span></div>
+        <input type="color" className="twk-swatch" value={value}
+               onChange={(e) => onChange(e.target.value)} />
+      </div>
+    );
+  }
+  const key = (o) => String(JSON.stringify(o)).toLowerCase();
+  const cur = key(value);
+  return (
+    <TweakRow label={label}>
+      <div className="twk-chips" role="radiogroup">
+        {options.map((o, i) => {
+          const colors = Array.isArray(o) ? o : [o];
+          const [hero, ...rest] = colors;
+          const sup = rest.slice(0, 4);
+          const on = key(o) === cur;
+          return (
+            <button key={i} type="button" className="twk-chip" role="radio"
+                    aria-checked={on} data-on={on ? '1' : '0'}
+                    aria-label={colors.join(', ')} title={colors.join(' · ')}
+                    style={{ background: hero }}
+                    onClick={() => onChange(o)}>
+              {sup.length > 0 && (
+                <span>
+                  {sup.map((c, j) => <i key={j} style={{ background: c }} />)}
+                </span>
+              )}
+              {on && <__TwkCheck light={__twkIsLight(hero)} />}
+            </button>
+          );
+        })}
+      </div>
+    </TweakRow>
+  );
+}
+function TweakButton({ label, onClick, secondary = false }) {
+  return (
+    <button type="button" className={secondary ? 'twk-btn secondary' : 'twk-btn'}
+            onClick={onClick}>{label}</button>
+  );
+}
+TweaksPanel.dcOverlay = true;
+Object.assign(window, {
+  useTweaks, TweaksPanel, TweakSection, TweakRow,
+  TweakSlider, TweakToggle, TweakRadio, TweakSelect,
+  TweakText, TweakNumber, TweakColor, TweakButton,
+});
+/* Local interaction prototype. All apps, screens and timers are simulated.
+   Design: hide redundant stopped status; show live status in the section header;
+   promote keeping-method entries to the first menu level. */
+const {useState, useEffect, useReducer, useRef} = React;
+const APP_EXAMPLES = [
+  {id:"traex", name:"TraexPro", short:"TX", running:true},
+  {id:"trae", name:"TRAE", short:"TR", running:true},
+  {id:"chrome", name:"Google Chrome", short:"CH", running:true},
+  {id:"iterm", name:"iTerm", short:"IT", running:false},
+  {id:"safari", name:"Safari", short:"SA", running:false},
+  {id:"code", name:"Visual Studio Code", short:"VS", running:true}
+];
+const DEFAULT_METHOD = {kind:"duration", unit:"hours", value:2, seconds:7200, custom:false};
+const initialState = () => ({awake:false, black:false, allowsAutoLock:false, method:{...DEFAULT_METHOD}, now:Date.now(), deadline:null,
+  apps:APP_EXAMPLES.map(a=>({...a})), selectedApps:["trae","chrome","iterm"], startup:true,
+  shortcut:{modifiers:["Control","Option"], key:"Q"}, usage:0, noticeId:0, message:""});
+const methodLabel = method => method.kind === "indefinite" ? "无限期" : method.kind === "apps"
+  ? `App（${method.ids.length} 个）` : `${method.value} ${method.unit === "hours" ? "小时" : "分钟"}`;
+const runningTargets = state => state.method.kind === "apps" ? state.apps.filter(a=>state.method.ids.includes(a.id)&&a.running) : [];
+const note = (state, message) => ({...state, noticeId:state.noticeId+1, message});
+function reducer(state, action) {
+  if(action.type === "RESET") return note(initialState(), "已恢复原型初始状态");
+  if(action.type === "SET_AUTO_LOCK") {
+    if(!state.awake)return state;
+    return note({...state,allowsAutoLock:action.allowed},action.allowed?"防休眠期间允许系统自动锁屏":"防休眠期间同时抑制普通自动锁屏");
+  }
+  if(action.type === "TOGGLE_BLACK") return note({...state, black:!state.black}, state.black ? "已恢复页面中的屏幕显示" : "已关闭页面中的两个模拟屏幕");
+  if(action.type === "TOGGLE_STARTUP") return note({...state, startup:!state.startup}, state.startup ? "已关闭模拟自启动" : "已开启模拟自启动");
+  if(action.type === "SHORTCUT") return note({...state, shortcut:action.shortcut}, "已保存原型中的快捷键展示");
+  if(action.type === "SET_METHOD") {
+    let next = {...state, method:action.method, selectedApps:action.method.kind === "apps" ? action.method.ids : state.selectedApps};
+    next.deadline = state.awake && action.method.kind === "duration" ? state.now + action.method.seconds*1000 : null;
+    if(state.awake && action.method.kind === "apps" && !runningTargets(next).length) next.awake = false;
+    return note(next, state.awake ? (next.awake ? `已更新保持方式：${methodLabel(action.method)}` : "所选 App 未运行，已停止防休眠并保存条件")
+      : `已保存${methodLabel(action.method)}，打开总开关后执行`);
+  }
+  if(action.type === "TOGGLE_WAKE") {
+    if(state.awake) return note({...state, awake:false, deadline:null}, "已停止防休眠，保持方式已保留");
+    if(state.method.kind === "apps" && !runningTargets(state).length) return note(state, "所选 App 未运行，请先在右侧模拟打开一个 App");
+    return note({...state, awake:true, deadline:state.method.kind === "duration" ? state.now+state.method.seconds*1000:null}, "已按当前保持方式开始防休眠");
+  }
+  if(action.type === "APP_RUNNING") {
+    const next = {...state, apps:state.apps.map(a=>a.id===action.id ? {...a, running:!a.running} : a)};
+    if(next.awake && next.method.kind === "apps" && !runningTargets(next).length) return note({...next, awake:false, deadline:null}, "所选 App 全部退出，防休眠已结束");
+    return next;
+  }
+  if(action.type === "TICK") {
+    const delta = Math.max(0, action.delta);
+    const now = state.now + delta;
+    const spent = state.awake ? (state.deadline === null ? delta : Math.min(delta, Math.max(0,state.deadline-state.now))) / 1000 : 0;
+    const next = {...state, now, usage:state.usage+spent};
+    if(state.awake && state.deadline !== null && now >= state.deadline) return note({...next, awake:false, deadline:null}, "会话已到期，总开关已关闭，保持方式已保留");
+    return next;
+  }
+  return state;
+}
+function readInitial() {
+  if(new URLSearchParams(location.search).get("preview")==="awake")return {...initialState(),awake:true,method:{kind:"indefinite"}};
+  try {
+    const saved = JSON.parse(localStorage.getItem("displaytoggle-flat-prototype"));
+    if(saved && ["duration","apps","indefinite"].includes(saved.method?.kind) && Array.isArray(saved.apps)) return {...initialState(), ...saved, noticeId:0, message:""};
+  } catch {}
+  return initialState();
+}
+const clockText = seconds => {
+  const n = Math.max(0, Math.ceil(seconds));
+  return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,"0")).join(":");
+};
+const shortcutText = shortcut => ["Control","Option","Shift","Command"].filter(m=>shortcut.modifiers.includes(m))
+  .map(m=>({Control:"⌃",Option:"⌥",Shift:"⇧",Command:"⌘"})[m]).join("")+shortcut.key;
+function Icon({name, size=18}) {
+  const paths = {
+    brand:<>{(window.BRAND_MENU_PATHS||[]).map((shape,index)=><path key={index} d={shape.d} strokeWidth={shape.width} opacity={shape.opacity}></path>)}</>,
+    display:<><rect x="3" y="4" width="18" height="13" rx="2"></rect><path d="M8 21h8M12 17v4"></path></>,
+    check:<path d="m5 12 4 4L19 6"></path>,
+    chevron:<path d="m9 5 7 7-7 7"></path>,
+    search:<><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 4 4"></path></>,
+    help:<><circle cx="12" cy="12" r="9"></circle><path d="M9.4 9a2.8 2.8 0 0 1 5.2 1.4c0 1.9-2.6 1.8-2.6 3.5M12 17h.01"></path></>,
+    settings:<><path d="M4 7h16M4 17h16"></path><circle cx="9" cy="7" r="2" fill="currentColor"></circle><circle cx="15" cy="17" r="2" fill="currentColor"></circle></>,
+    close:<path d="m6 6 12 12M18 6 6 18"></path>
+  };
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]||paths.display}</svg>;
+}
+function Switch({on,onClick,id,label,mini=false,disabled=false}) {
+  return <button id={id} type="button" className={`switch ${on?"on":""} ${mini?"mini-switch":""}`} role="switch" aria-label={label} aria-checked={on} onClick={onClick} disabled={disabled}><span className="switch-thumb"></span></button>;
+}
+function Row({label,selected=false,value,arrow=false,onClick,disabled=false,id,open=false,children,onMouseEnter,onMouseLeave,indented=false}) {
+  return <div className="submenu-host" onMouseEnter={disabled?undefined:onMouseEnter} onMouseLeave={onMouseLeave}>
+    <button type="button" className={`menu-row ${open?"open":""} ${indented?"keeping-row":""}`} id={id} onClick={onClick} disabled={disabled}>
+      {selected&&<span className="tick"><Icon name="check" size={14}/></span>}
+      <span className="row-label">{label}</span>{value&&<span className="row-meta">{value}</span>}{arrow&&<Icon name="chevron" size={13}/>}
+    </button>{!disabled&&children}
+  </div>;
+}
+function Dialog({title,onClose,children}) {
+  return <div className="dialog-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div className="dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="dialog-bar"><div className="window-lights"><button aria-label="关闭窗口" onClick={onClose}></button><i></i><i></i></div><span className="dialog-bar-title">{title}</span><span style={{width:46}}></span></div>
+      <div className="dialog-body">{children}</div>
+    </div>
+  </div>;
+}
+function AppPicker({state,onSave,onClose}) {
+  const [selected,setSelected] = useState(state.selectedApps);
+  const [query,setQuery] = useState("");
+  const [filter,setFilter] = useState("all");
+  const shown = state.apps.filter(a=>(filter!=="running"||a.running)&&(filter!=="selected"||selected.includes(a.id))&&a.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const countRunning = state.apps.filter(a=>selected.includes(a.id)&&a.running).length;
+  const toggle = id => setSelected(ids=>ids.includes(id)?ids.filter(v=>v!==id):[...ids,id]);
+  return <Dialog title="选择 App 条件" onClose={onClose}>
+    <h2>选择 App 条件</h2><div className="dialog-summary" id="app-summary">已选 {selected.length} 个 · 当前 {countRunning} 个正在运行</div>
+    <div className="search-box"><Icon name="search" size={16}/><input id="app-search" value={query} placeholder="搜索 App 名称…" autoFocus onChange={e=>setQuery(e.target.value)}/></div>
+    <div className="filter-tabs">{[["running","正在运行"],["all","全部 App"],["selected",`只看已选（${selected.length}）`]].map(([key,label])=><button key={key} className={filter===key?"selected":""} data-filter={key} onClick={()=>setFilter(key)}>{label}</button>)}</div>
+    <div className="app-list">{shown.length?shown.map(a=><label className="app-row" key={a.id}>
+      <input type="checkbox" data-app={a.id} checked={selected.includes(a.id)} onChange={()=>toggle(a.id)}/><span className="app-icon">{a.short}</span><span className="app-row-name">{a.name}</span><span className={`running-label ${a.running?"":"not-running"}`}>{a.running?"运行中":"未运行"}</span>
+    </label>):<div className="empty-apps">没有匹配的 App</div>}</div>
+    <p className="dialog-rule">任意一个所选 App 运行时保持防休眠，全部退出后结束。<br/>保存后立即更新当前会话，黑屏始终独立控制。</p>
+    <div className="dialog-buttons"><button className="button" id="cancel-apps" onClick={onClose}>取消</button><button className="button primary" id="save-apps" disabled={!selected.length} onClick={()=>onSave(selected)}>保存条件</button></div>
+  </Dialog>;
+}
+function DurationDialog({unit,onSave,onClose}) {
+  const [value,setValue] = useState("30");
+  const [error,setError] = useState("");
+  const title = unit === "hours" ? "小时":"分钟";
+  const save = () => {
+    const n = Number(value), maximum = unit === "hours" ? 8760:525600;
+    if(!Number.isInteger(n)||n<=0||n>maximum){setError(`请输入 1–${maximum} 之间的整数`);return;}
+    onSave({kind:"duration",unit,value:n,seconds:n*(unit==="hours"?3600:60),custom:true});
+  };
+  return <Dialog title={`自定义${title}`} onClose={onClose}><h2>自定义{title}</h2><div className="about-body">保存后立即更新当前防休眠会话。</div><div className="custom-form"><input id="duration-input" type="number" value={value} min="1" onChange={e=>{setValue(e.target.value);setError("");}} autoFocus/><span>{title}</span></div>{error&&<div className="form-error">{error}</div>}<div className="dialog-buttons"><button className="button" onClick={onClose}>取消</button><button className="button primary" id="save-duration" onClick={save}>保存</button></div></Dialog>;
+}
+function ShortcutDialog({shortcut,onSave,onClose}) {
+  const [modifiers,setModifiers] = useState(shortcut.modifiers), [key,setKey] = useState(shortcut.key);
+  return <Dialog title="设置黑屏快捷键" onClose={onClose}><h2>设置黑屏快捷键</h2><div className="about-body">此处只调整原型里的快捷键展示。请用点击体验屏幕开关。</div><div className="shortcut-modifiers">{["Control","Option","Shift","Command"].map(m=><button className={modifiers.includes(m)?"selected":""} key={m} onClick={()=>setModifiers(modifiers.includes(m)?modifiers.filter(x=>x!==m):[...modifiers,m])}>{m}</button>)}</div><div className="shortcut-key"><span>按键</span><select value={key} onChange={e=>setKey(e.target.value)}>{["Q","B","D","K","S","F1","F2"].map(k=><option key={k} value={k}>{k}</option>)}</select><strong>{shortcutText({modifiers,key})}</strong></div><div className="dialog-rule">至少选择 Control、Option 或 Command 中的一个。</div><div className="dialog-buttons"><button className="button" onClick={onClose}>取消</button><button className="button primary" disabled={!modifiers.some(m=>m!=="Shift")} onClick={()=>onSave({modifiers,key})}>保存</button></div></Dialog>;
+}
+function App() {
+  const [state,dispatch] = useReducer(reducer,undefined,readInitial);
+  const [t,setTweak] = useTweaks(window.TWEAK_DEFAULTS);
+  const [submenu,setSubmenu] = useState(null), [dialog,setDialog] = useState(null), [menuOpen,setMenuOpen] = useState(true), [speed,setSpeed] = useState(1), [toast,setToast] = useState("");
+  const stateRef = useRef(state), closeTimer = useRef(null);
+  stateRef.current = state;
+  useEffect(()=>{const timer=setInterval(()=>dispatch({type:"TICK",delta:250*speed}),250);return()=>clearInterval(timer);},[speed]);
+  useEffect(()=>{try{localStorage.setItem("displaytoggle-flat-prototype",JSON.stringify(state));}catch{}},[state]);
+  useEffect(()=>{if(!state.message)return;setToast(state.message);const timer=setTimeout(()=>setToast(""),3200);return()=>clearTimeout(timer);},[state.noticeId]);
+  useEffect(()=>{const key=e=>{if(e.key==="Escape"){setDialog(null);setSubmenu(null);}};document.addEventListener("keydown",key);return()=>document.removeEventListener("keydown",key);},[]);
+  useEffect(()=>{window.__prototype={getState:()=>stateRef.current,dispatch,setTweak};window.dispatchEvent(new Event("displaytoggle:ready"));},[setTweak]);
+  const showSub = key => {clearTimeout(closeTimer.current);setSubmenu(key);};
+  const closeSub = () => {clearTimeout(closeTimer.current);closeTimer.current=setTimeout(()=>setSubmenu(null),180);};
+  const applyMethod = method => {if(!state.awake)return;dispatch({type:"SET_METHOD",method});setSubmenu(null);};
+  const openDialog = kind => {setSubmenu(null);window.postMessage({type:"miaoda:tweaks:deactivate"},"*");setDialog(kind);};
+  const badgeText = !state.awake ? "未开启" : state.method.kind==="duration" ? clockText((state.deadline-state.now)/1000)
+    : state.method.kind==="indefinite" ? "无限期" : state.method.ids.length===1
+    ? `${state.apps.find(a=>a.id===state.method.ids[0])?.name||"App"}运行中` : `${runningTargets(state).length}/${state.method.ids.length} 运行中`;
+  const visibleStatus = state.awake||t.showStoppedStatus||t.statusPlacement==="旧版下方";
+  const badge = inline => visibleStatus ? <span id="live-status" className={`status-badge ${state.awake?"":"stopped"} ${inline?"inline-badge":""}`}><span className="status-dot"></span>{badgeText}</span>:null;
+  const timeMenu = unit => <div className="submenu" onMouseEnter={()=>clearTimeout(closeTimer.current)} onMouseLeave={closeSub}>
+    {(unit==="hours"?[1,2,3,4,5,8,12,24]:[1,5,10,15,20,30,45,60]).map(value=><Row key={value} id={`${unit}-${value}`} label={`${value} ${unit==="hours"?"小时":"分钟"}`} selected={state.method.kind==="duration"&&state.method.unit===unit&&!state.method.custom&&state.method.value===value} onClick={()=>applyMethod({kind:"duration",unit,value,seconds:value*(unit==="hours"?3600:60),custom:false})}/>)}
+    <div className="divider"></div><Row id={`custom-${unit}`} label={`自定义${unit==="hours"?"小时":"分钟"}…`} value={state.method.kind==="duration"&&state.method.unit===unit&&state.method.custom?methodLabel(state.method):null} selected={state.method.kind==="duration"&&state.method.unit===unit&&state.method.custom} onClick={()=>openDialog(unit)}/>
+  </div>;
+  const settingsRows = () => <>
+    <Row id="method-indefinite" label="无限期" indented={t.flatMenu} disabled={!state.awake} selected={state.method.kind==="indefinite"} onClick={()=>applyMethod({kind:"indefinite"})}/>
+    {["minutes","hours"].map(unit=><Row key={unit} id={`open-${unit}`} label={unit==="hours"?"小时":"分钟"} indented={t.flatMenu} disabled={!state.awake} value={state.method.kind==="duration"&&state.method.unit===unit?methodLabel(state.method):null} selected={state.method.kind==="duration"&&state.method.unit===unit} arrow open={state.awake&&submenu===unit} onMouseEnter={()=>showSub(unit)} onMouseLeave={closeSub} onClick={()=>showSub(submenu===unit?null:unit)}>{submenu===unit&&timeMenu(unit)}</Row>)}
+    <Row id="method-apps" label="当 App 正在运行时…" indented={t.flatMenu} disabled={!state.awake} value={state.method.kind==="apps"?`${state.method.ids.length} 个 App`:null} selected={state.method.kind==="apps"} arrow onClick={()=>openDialog("apps")}/>
+  </>;
+  const scenario = kind => {setMenuOpen(true);setSubmenu(null);setDialog(null);dispatch({type:"SET_METHOD",method:kind==="apps"?{kind:"apps",ids:state.selectedApps}:{kind:"duration",unit:"minutes",value:2,seconds:120,custom:false}});if(!state.awake)dispatch({type:"TOGGLE_WAKE"});};
+  return <div className={`prototype ${t.dark?"dark":""} ${t.compact?"compact":""}`} style={{"--accent":t.accentColor}} data-screen-label="undercurrent 一级菜单交互原型">
+    <header className="topbar"><div className="brand"><Icon name="brand" size={21}/>undercurrent<span className="prototype-tag">本地交互原型</span></div><div className="toolbar"><button id="show-menu" onClick={()=>setMenuOpen(v=>!v)}>{menuOpen?"收起菜单":"展开菜单"}</button><button id="layout-tweaks" onClick={()=>window.postMessage({type:"miaoda:tweaks:activate"},"*")}>调整布局</button></div></header>
+    <main className="workbench">
+      <section className="menu-column"><div className="menu-label"><Icon name="display" size={17}/><span>菜单栏弹出菜单</span></div>
+      {menuOpen?<div className="menu-shell"><MacGlass radius={18} dark={t.dark}><div className="menu-surface" id="native-menu">
+        <div className="section-heading"><span>黑屏</span></div>
+        <div className="menu-row screen-line">{state.black&&<span className="tick"><Icon name="check" size={14}/></span>}<button id="toggle-screen" className="screen-label" onClick={()=>dispatch({type:"TOGGLE_BLACK"})}>关闭所有屏幕</button><button className="help-button" aria-label="屏幕快捷键说明"><Icon name="help" size={16}/><span className="hover-help">使用快捷键 {shortcutText(state.shortcut)} 将关闭所有屏幕。<br/>再次使用快捷键 {shortcutText(state.shortcut)} 将恢复屏幕显示。</span></button><span className="shortcut">{shortcutText(state.shortcut)}</span></div>
+        <Row label="设置黑屏快捷键…" onClick={()=>openDialog("shortcut")}/>
+        <div className="divider"></div><div className="section-heading"><span>休眠</span>{t.statusPlacement==="标题右侧"&&badge(false)}</div>
+        <div className="wake-panel">
+          <div className="master-row"><span className="master-label">防止电脑自动休眠</span>{t.statusPlacement==="开关旁"&&badge(true)}<Switch id="wake-switch" label="防休眠总开关" on={state.awake} onClick={()=>{setSubmenu(null);dispatch({type:"TOGGLE_WAKE"});}}/></div>
+          <div className={`wake-dependent ${state.awake?"":"disabled"}`}>
+            <div className="dependent-caption"><span>保持唤醒时</span><button className="help-button" aria-label="保持唤醒时的锁屏行为说明"><Icon name="help" size={14}/><span className="hover-help">选项仅在防休眠会话期间生效。<br/>同时防止自动锁屏会保持显示器唤醒并抑制闲置屏保。<br/>手动锁屏与设备强制策略仍可能执行。</span></button></div>
+            <div className="lock-choices" role="radiogroup" aria-label="保持唤醒时的锁屏行为">{[[false,"同时防止自动锁屏","prevent-auto-lock"],[true,"允许系统自动锁屏","allow-auto-lock"]].map(([allowed,label,id])=><button key={id} id={id} className={`lock-choice ${state.allowsAutoLock===allowed?"selected":""}`} role="radio" aria-checked={state.allowsAutoLock===allowed} disabled={!state.awake} onClick={()=>dispatch({type:"SET_AUTO_LOCK",allowed})}><span className="radio-mark"></span><span>{label}</span></button>)}</div>
+        {t.statusPlacement==="旧版下方"&&<div className={`old-status ${state.awake?"active":""}`}>{state.awake?`已开启 · ${badgeText}`:"已关闭"}</div>}
+            <div className="dependent-divider"></div><div className="dependent-caption keeping-caption">何时结束</div>
+            {t.flatMenu?settingsRows():<Row id="method-group" label={`保持方式：${methodLabel(state.method)}`} indented disabled={!state.awake} arrow open={state.awake&&!!submenu} onMouseEnter={()=>showSub("group")} onMouseLeave={closeSub} onClick={()=>showSub(submenu?null:"group")}>{submenu&&<div className="submenu group-submenu" onMouseEnter={()=>clearTimeout(closeTimer.current)} onMouseLeave={closeSub}>{settingsRows()}</div>}</Row>}
+          </div>
+        </div>
+        <div className="divider"></div><div className="section-heading"><span>系统</span></div>
+        <Row id="startup" label="开机自启动" selected={state.startup} onClick={()=>dispatch({type:"TOGGLE_STARTUP"})}/>
+        <Row label="检查更新…" onClick={()=>{setToast("已模拟检查更新；本原型不查询真实版本。");}}/>
+        <Row label="退出" onClick={()=>{if(state.awake)dispatch({type:"TOGGLE_WAKE"});if(state.black)dispatch({type:"TOGGLE_BLACK"});setMenuOpen(false);}}/>
+        <Row label="关于 undercurrent…" onClick={()=>openDialog("about")}/>
+      </div></MacGlass></div>:<div className="menu-closed">菜单已收起，原型仍可继续体验。<br/><button onClick={()=>setMenuOpen(true)}>展开菜单</button></div>}
+      </section>
+      <aside className="inspector"><h1>一个总开关，<br/>两种保持唤醒方式。</h1><p>开启防休眠后，选择是否同时防止自动锁屏，再设置何时结束。它们属于同一个会话，关闭总开关后整组设置置灰。</p>
+        <section className="inspector-block"><div className="inspector-title">当前锁屏选择</div><p id="auto-lock-explanation">{!state.awake?"防休眠未开启，自动锁屏由系统设置决定。":state.allowsAutoLock?"允许系统按原设置自动锁屏，防休眠会话继续运行。":"防休眠会话期间保持显示器唤醒，并抑制普通闲置屏保与自动锁屏。"}</p></section>
+        <section className="inspector-block"><div className="inspector-title">体验场景</div><div className="scenario-buttons"><button id="demo-timer" onClick={()=>scenario("timer")}>体验 2 分钟计时</button><button id="demo-apps" onClick={()=>scenario("apps")}>体验 App 条件</button><button id="fast-forward" disabled={!state.awake||state.method.kind!=="duration"} onClick={()=>dispatch({type:"TICK",delta:60000})}>快进 1 分钟</button><button id="expire-now" disabled={!state.awake||state.method.kind!=="duration"} onClick={()=>dispatch({type:"TICK",delta:Math.max(0,state.deadline-state.now)+1})}>模拟到期</button></div><div className="simulate-settings"><span>模拟时间速度</span><select aria-label="模拟时间速度" value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value="1">正常</option><option value="60">60 倍</option><option value="600">600 倍</option></select></div></section>
+        <section className="inspector-block"><div className="inspector-title">模拟 App 运行</div>{state.apps.map(a=><div className="app-runtime" key={a.id}><span className="app-runtime-label"><i className={`runtime-dot ${a.running?"running":""}`}></i>{a.name}</span><Switch mini label={`模拟${a.name}运行`} id={`running-${a.id}`} on={a.running} onClick={()=>dispatch({type:"APP_RUNNING",id:a.id})}/></div>)}</section>
+        <section className="inspector-block"><div className="inspector-title">模拟显示器</div><div className="display-preview"><div className={`monitor ${state.black?"black":""}`}><span>屏幕 1</span></div><div className={`monitor ${state.black?"black":""}`}><span>屏幕 2</span></div></div><div className="status-debug">黑屏{state.black?"开启":"关闭"} · 防休眠{state.awake?"开启":"关闭"} · 保持方式：{methodLabel(state.method)}</div></section>
+        <div className="prototype-note">仅模拟页面，不控制真实屏幕和系统休眠。快捷键只作展示，请用点击体验。App 名称和运行状态均为示例。</div><div className="scenario-buttons" style={{marginTop:13}}><button id="reset" onClick={()=>{dispatch({type:"RESET"});setMenuOpen(true);setSubmenu(null);setDialog(null);}}>恢复初始状态</button></div>
+      </aside>
+    </main>
+    {dialog==="apps"&&<AppPicker state={state} onClose={()=>setDialog(null)} onSave={ids=>{applyMethod({kind:"apps",ids});setDialog(null);}}/>}
+    {["minutes","hours"].includes(dialog)&&<DurationDialog unit={dialog} onClose={()=>setDialog(null)} onSave={method=>{applyMethod(method);setDialog(null);}}/>}
+    {dialog==="shortcut"&&<ShortcutDialog shortcut={state.shortcut} onClose={()=>setDialog(null)} onSave={shortcut=>{dispatch({type:"SHORTCUT",shortcut});setDialog(null);}}/>}
+    {dialog==="about"&&<Dialog title="关于 undercurrent" onClose={()=>setDialog(null)}><div className="about-icon"><Icon name="brand" size={37}/></div><h2>undercurrent</h2><div className="dialog-summary">一级菜单交互原型 · H5</div><div className="about-body">独立控制多显示器黑屏与电脑防休眠。支持无限期、分钟、小时和多个 App 的运行条件。</div><div className="about-body">累计模拟防休眠：{clockText(state.usage)}</div><a className="about-link" href="https://github.com/ygqwan/undercurrent" target="_blank" rel="noreferrer">https://github.com/ygqwan/undercurrent</a><div className="dialog-buttons"><button className="button primary" onClick={()=>setDialog(null)}>关闭</button></div></Dialog>}
+    <TweaksPanel title="布局"><TweakSection label="信息位置"/><TweakRadio label="运行状态" value={t.statusPlacement} options={["标题右侧","开关旁","旧版下方"]} onChange={v=>setTweak("statusPlacement",v)}/><TweakToggle label="关闭时显示状态" value={t.showStoppedStatus} onChange={v=>setTweak("showStoppedStatus",v)}/><TweakToggle label="配置入口放在一级" value={t.flatMenu} onChange={v=>{setSubmenu(null);setTweak("flatMenu",v);}}/><TweakSection label="外观"/><TweakToggle label="紧凑间距" value={t.compact} onChange={v=>setTweak("compact",v)}/><TweakToggle label="深色外观" value={t.dark} onChange={v=>setTweak("dark",v)}/><TweakColor label="强调色" value={t.accentColor} options={["#1479ff","#2166d9","#365f96"]} onChange={v=>setTweak("accentColor",v)}/></TweaksPanel>
+    {toast&&<div className="toast" role="status">{toast}</div>}
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+  </script>
+</body>
+</html>

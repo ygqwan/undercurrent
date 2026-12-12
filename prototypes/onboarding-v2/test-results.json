@@ -1,0 +1,30 @@
+{
+  "passed": 25,
+  "checks": [
+    "menu starts collapsed",
+    "wake settings expand when enabled",
+    "duration scopes both active effects",
+    "wake and lock effects are shown together",
+    "lock row opens two-choice submenu",
+    "allow-lock selection updates current effect",
+    "hover opens four-condition submenu after delay",
+    "moving from parent into submenu keeps it open",
+    "hours opens preset menu after delay",
+    "first Escape closes only preset menu",
+    "second Escape closes condition menu",
+    "leaving parent and submenu dismisses after grace period",
+    "indefinite selection rewrites scope and keeps main menu",
+    "application selection rewrites scope",
+    "preset selection updates summary and closes child menus",
+    "five onboarding steps are visible",
+    "welcome is first step",
+    "shortcut step renders default shortcut",
+    "practice gates next button",
+    "first practice darkens both monitors",
+    "second practice unlocks next step",
+    "sleep preferences do not auto-start session",
+    "completion summarizes safety practice",
+    "mobile hides step rail",
+    "mobile dialog fits viewport"
+  ]
+}

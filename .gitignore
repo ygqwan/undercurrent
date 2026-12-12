@@ -1,0 +1,8 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+archive/
+reference/Amphetamine/
+__pycache__/
+*.pyc
