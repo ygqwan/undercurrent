@@ -129,7 +129,7 @@ final class SetupAssistantController: NSWindowController, NSWindowDelegate {
                 SetupAssistantView.featureCard(symbol: "display.2", title: "关闭所有屏幕",
                     description: "一起调黑所有显示器，再用同一个快捷键恢复。"),
                 SetupAssistantView.featureCard(symbol: "moon", title: "保持电脑唤醒",
-                    description: "按时长或 App 运行条件保持唤醒，并可同时防止自动锁屏。")
+                    description: "防止自动锁屏和防止电脑休眠可分别开启，各自设置时长或 App 条件。")
             ])
             features.distribution = .fillEqually
             features.spacing = 12
@@ -171,23 +171,14 @@ final class SetupAssistantController: NSWindowController, NSWindowDelegate {
             showPreferenceControls()
         case .review:
             ui.begin(step, title: "确认并完成设置", instruction: "点击完成即确认已掌握恢复方式。完成后可从菜单主动使用黑屏或开始防休眠。")
-            for (title, value) in [("恢复快捷键", keys), ("保持唤醒时", lockTitle), ("结束条件", draft.configuration.policy.title),
+            for (title, value) in [("恢复快捷键", keys), ("结束条件", draft.configuration.policy.title),
                                    ("开机自启动", draft.launchAtLogin ? "开启" : "关闭")] {
                 ui.add(SetupAssistantView.settingsRow(title, control: SetupAssistantView.text(value, size: 14, weight: .medium)))
             }
         }
     }
 
-    private var lockTitle: String { draft.options.allowsAutoLock ? "允许系统自动锁屏" : "同时防止自动锁屏" }
-
     private func showPreferenceControls() {
-        let lock = NSPopUpButton()
-        lock.addItems(withTitles: ["同时防止自动锁屏", "允许系统自动锁屏"])
-        lock.selectItem(at: draft.options.allowsAutoLock ? 1 : 0)
-        lock.target = self
-        lock.action = #selector(chooseLock(_:))
-        lock.setAccessibilityLabel("保持唤醒时")
-        ui.add(SetupAssistantView.settingsRow("保持唤醒时", control: lock))
         conditionChoices = [.init()]
         for choice in [DurationChoice(value: 30, unit: .minutes), DurationChoice(value: 5, unit: .hours)] {
             conditionChoices.append(.init(policy: .duration(seconds: choice.seconds, label: choice.label), durationChoice: choice))
@@ -208,7 +199,6 @@ final class SetupAssistantController: NSWindowController, NSWindowDelegate {
         ui.add(SetupAssistantView.settingsRow("开机自启动", control: login))
     }
 
-    @objc private func chooseLock(_ sender: NSPopUpButton) { draft.options.allowsAutoLock = sender.indexOfSelectedItem == 1 }
     @objc private func chooseLogin(_ sender: NSSwitch) { draft.launchAtLogin = sender.state == .on }
     @objc private func chooseCondition(_ sender: NSPopUpButton) {
         if conditionChoices.indices.contains(sender.indexOfSelectedItem) {

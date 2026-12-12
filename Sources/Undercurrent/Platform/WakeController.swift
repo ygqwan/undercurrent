@@ -14,13 +14,27 @@ private final class IOKitWakeAssertionService: WakeAssertionService {
     func release(_ identifier: UInt32) { IOPMAssertionRelease(identifier) }
 }
 
+/// One owner per protection. Ending one session releases only its own assertion.
 final class WakeController: WakeControlling {
-    private let controller: WakeAssertionController
-    init(options: WakeOptions = .init()) { controller = WakeAssertionController(service: IOKitWakeAssertionService(), options: options) }
-    var isActive: Bool { controller.isActive }
-    var options: WakeOptions { controller.options }
-    var preventsDisplaySleep: Bool { controller.preventsDisplaySleep }
-    func acquire() throws { try controller.acquire() }
-    func release() { controller.release() }
-    func setOptions(_ options: WakeOptions) throws { try controller.setOptions(options) }
+    private let service: WakeAssertionService
+    private let kind: WakeAssertionKind
+    private var identifier: UInt32?
+    var isActive: Bool { identifier != nil }
+
+    init(_ kind: WakeAssertionKind, service: WakeAssertionService = IOKitWakeAssertionService()) {
+        self.kind = kind
+        self.service = service
+    }
+
+    func acquire() throws {
+        if identifier == nil { identifier = try service.acquire(kind) }
+    }
+
+    func release() {
+        guard let identifier else { return }
+        service.release(identifier)
+        self.identifier = nil
+    }
+
+    deinit { release() }
 }

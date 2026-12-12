@@ -120,7 +120,7 @@ app.run()
 
 
 def method_entries(snapshot):
-    return next(entry["submenu"] for entry in snapshot["menu"] if entry["title"] == "结束条件")
+    return next(entry["submenu"] for entry in reversed(snapshot["menu"]) if entry["title"] == "结束条件")
 
 
 
@@ -128,7 +128,7 @@ def test_saved_keeping_method():
     command("--configure", "minutes", "5")
     rejected = wait_for(lambda s: inactive(s) and "请先开启" in s["error"], "Off switch must reject editing")
     assert len(method_entries(rejected)) == 4
-    assert all(not entry["enabled"] for entry in method_entries(rejected))
+    assert all(entry["enabled"] for entry in method_entries(rejected))
     assert not any(entry["title"] == "恢复亮度" for entry in rejected["menu"])
     assert not any("submenu" in entry and entry["title"].startswith("保持方式") for entry in rejected["menu"])
     command("--enable")
@@ -138,23 +138,21 @@ def test_saved_keeping_method():
     active = wait_for(lambda s: s["keepAwake"] and s["configuration"].get("durationSeconds") == 300,
                       "On switch permits configuration and updates session")
     assert 295 < active["session"]["remainingSeconds"] <= 300
-    header = next(entry for entry in active["menu"] if entry["title"] == "休眠")
-    assert header["statusBadge"]
     switch = next(entry for entry in active["menu"] if entry["title"] == "防止电脑自动休眠")
-    assert switch["switchOn"] is True
+    assert switch["switchOn"] is True and switch["statusBadge"].startswith("剩余")
     command("--disable")
     stopped = wait_for(lambda s: inactive(s) and s["configuration"]["durationSeconds"] == 300,
                        "Disabling preserves keeping method")
-    assert all(not entry["enabled"] for entry in method_entries(stopped))
-    assert next(entry for entry in stopped["menu"] if entry["title"] == "休眠")["statusBadge"] == "已关闭"
+    assert all(entry["enabled"] for entry in method_entries(stopped))
+    assert next(entry for entry in stopped["menu"] if entry["title"] == "防止电脑自动休眠")["statusBadge"].startswith("开启后持续")
     command("--enable")
     wait_for(lambda s: s["wakeEnabled"], "Re-enable before updating timer")
     command("--configure", "seconds", "2")
     wait_for(lambda s: s["keepAwake"] and s["configuration"]["durationSeconds"] == 2, "Update running timer")
     expired = wait_for(lambda s: inactive(s) and s["session"]["lastEndReason"] == "expired"
                        and s["configuration"]["durationSeconds"] == 2, "Expiration preserves method")
-    assert all(not entry["enabled"] for entry in method_entries(expired))
-    print("PASS: native cascading menu, switch rendering, on-only editing, header badge, and expiration")
+    assert all(entry["enabled"] for entry in method_entries(expired))
+    print("PASS: native cascading menu, switch rendering, editable menu rules, countdown, and expiration")
 
 
 def run(with_blackout=False):

@@ -4,7 +4,10 @@ import Darwin
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let displays = DisplayManager()
-    private let wake = WakeController(options: WakeOptionsStore.load())
+    private let wake = WakeController(.systemIdleSleep)
+    private lazy var lockSession = WakeSessionController(manager: SessionManager(
+        wake: WakeController(.displayIdleSleep), applicationIsRunning: ApplicationMonitor.isRunning),
+        configuration: WakeConfigurationStore.loadLock())
     private let onboarding = BlackoutOnboardingState(isCompleted: BlackoutConsentStore.isCompleted(at: AppPaths.blackoutConsent))
     private lazy var manager = SessionManager(wake: wake,
                                               initialAccumulatedDuration: UsageStore.load(),
@@ -12,7 +15,7 @@ import Darwin
     private lazy var blackout = BlackoutController(displays: displays, initialBlackoutCount: BlackoutUsageStore.load(),
                                                   canEnterBlackout: { [weak self] in self?.onboarding.canEnterBlackout ?? false })
     private lazy var wakeSession = WakeSessionController(manager: manager, configuration: WakeConfigurationStore.load())
-    private lazy var menu = StatusMenuController(wakeSession: wakeSession, blackout: blackout, displays: displays, wake: wake, onboarding: onboarding)
+    private lazy var menu = StatusMenuController(wakeSession: wakeSession, lockSession: lockSession, blackout: blackout, displays: displays, wake: wake, onboarding: onboarding)
     private lazy var blackoutHotkey = BlackoutHotkey(onToggle: { [weak self] in self?.menu.toggleDisplays() })
     private var signals: [DispatchSourceSignal] = []
 

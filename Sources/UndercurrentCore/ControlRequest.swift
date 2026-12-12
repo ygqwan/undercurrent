@@ -6,6 +6,7 @@ public struct ControlRequest: Codable {
     public let policy: SessionPolicy?
     public let blackout: Bool?
     public var durationChoice: DurationChoice?
+    public var lockSnapshot: Data?
     public var resumeEnabled: Bool?
     public var resumeStartedAt: Date?
     public var resumeExpiresAt: Date?
@@ -104,6 +105,9 @@ public struct ControlRequest: Codable {
             request.durationChoice = DurationChoice(value: value, unit: unit, isCustom: choice["isCustom"] as? Bool ?? false)
         }
         let session = root["session"] as? [String: Any] ?? [:]
+        if let lock = root["lockSession"] as? [String: Any] {
+            request.lockSnapshot = try JSONSerialization.data(withJSONObject: lock)
+        }
         request.resumeEnabled = root["wakeEnabled"] as? Bool ?? (session["active"] as? Bool ?? false)
         request.resumeBlackout = root["dark"] as? Bool
         request.autoLockAllowed = root["allowsAutoLock"] as? Bool

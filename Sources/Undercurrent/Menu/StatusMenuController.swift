@@ -4,6 +4,7 @@ import UndercurrentCore
 @MainActor final class StatusMenuController: NSObject {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let manager: SessionManager
+    private let lockSession: WakeSessionController
     private let wakeSession: WakeSessionController
     private let popovers = MenuPopoverStack()
     private lazy var menu = StatusMenuContent(stack: popovers)
@@ -11,7 +12,7 @@ import UndercurrentCore
     private let displays: DisplayManager
     private let wake: WakeController
     private let startup = LoginStartup()
-    private lazy var preferences = SetupPreferencesController(session: wakeSession, wake: wake, login: startup)
+    private lazy var preferences = SetupPreferencesController(session: wakeSession, login: startup)
     private let onboarding: BlackoutOnboardingState
     private var setupAssistant: SetupAssistantController?
     private lazy var updateChecker = UpdateChecker()
@@ -41,11 +42,8 @@ import UndercurrentCore
     private var needsStatusWrite = false
     private var lastWrittenError: String?
     private struct RenderKey: Equatable {
-        let configuration: WakeConfiguration
-        let enabled: Bool
-        let active: Bool
-        let waiting: Bool
-        let allowLock: Bool
+        let sleep: ProtectionState
+        let lock: ProtectionState
         let dark: Bool
         let startup: Bool
         let canManageStartup: Bool
@@ -54,18 +52,18 @@ import UndercurrentCore
         let registered: Bool
         let blackoutReady: Bool
         let introComplete: Bool
-        let runningCount: Int
     }
     private var lastModelKey: RenderKey?
     private var lastRenderedKey: RenderKey?
-    private lazy var monitor = WakeSessionMonitor(session: wakeSession, check: { [weak self] in self?.checkConditions() },
+    private lazy var monitor = WakeSessionMonitor(session: wakeSession, lock: lockSession, check: { [weak self] in self?.checkConditions() },
                                                checkpoint: { [weak self] in self?.writeStatus() })
     private var lastToggle = Date.distantPast
     private(set) var errorMessage = ""
     private(set) var ready = false
 
-    init(wakeSession: WakeSessionController, blackout: BlackoutController, displays: DisplayManager, wake: WakeController, onboarding: BlackoutOnboardingState) {
+    init(wakeSession: WakeSessionController, lockSession: WakeSessionController, blackout: BlackoutController, displays: DisplayManager, wake: WakeController, onboarding: BlackoutOnboardingState) {
         self.wakeSession = wakeSession
+        self.lockSession = lockSession
         self.manager = wakeSession.manager
         self.blackout = blackout
         self.displays = displays
@@ -78,8 +76,11 @@ import UndercurrentCore
             WakeConfigurationStore.save(configuration)
             self?.refresh()
         }
-        wakeSession.onStateChanged = { [weak self] in
-            self?.preferences.sessionStateChanged()
+        wakeSession.onStateChanged = { [weak self] in self?.refresh() }
+        lockSession.manager.onChange = { [weak self] in self?.refresh() }
+        lockSession.onStateChanged = { [weak self] in self?.refresh() }
+        lockSession.onConfigurationChanged = { [weak self] configuration in
+            WakeConfigurationStore.saveLock(configuration)
             self?.refresh()
         }
         blackout.onChange = { [weak self] in self?.refreshDisplays() }
@@ -106,15 +107,16 @@ import UndercurrentCore
     }
 
     func applicationsChanged() {
-        guard wakeSession.isEnabled, wakeSession.configuration.policy.kind == "application" else { return }
+        guard [lockSession, wakeSession].contains(where: { $0.isEnabled && $0.configuration.policy.kind == "application" }) else { return }
         checkConditions()
         refresh()
     }
 
     private func scheduleHeaderUpdate() {
         headerTimer?.cancel(); headerTimer = nil
-        guard popovers.isShown, let remaining = manager.remaining,
-              let delay = SessionPresentation.nextMinuteChange(after: remaining) else { return }
+        guard popovers.isShown else { return }
+        let delays = [manager.remaining, lockSession.manager.remaining].compactMap { $0 }.compactMap(SessionPresentation.nextMinuteChange)
+        guard let delay = delays.min() else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + delay)
         timer.setEventHandler { [weak self] in
@@ -133,7 +135,7 @@ import UndercurrentCore
 
     private func refreshStatusIcon() {
         guard let button = statusItem.button else { return }
-        button.image = AppMetadata.menuBarIcon(wakeEnabled: wakeSession.isEnabled)
+        button.image = AppMetadata.menuBarIcon(wakeEnabled: wakeSession.isEnabled || lockSession.isEnabled)
         button.needsDisplay = true
     }
 
@@ -153,7 +155,6 @@ import UndercurrentCore
             guard let self else { return }
             self.headerTimer?.cancel()
             self.headerTimer = nil
-            self.menu.panel.scope.menuOpen = false
             self.menu.screen.hideHelp()
             self.statusItem.button?.needsDisplay = true
             self.writeStatus()
@@ -165,36 +166,45 @@ import UndercurrentCore
         case .toggleDisplays: toggleDisplays()
         case .changeShortcut: configureBlackoutShortcut()
         case .openGuide: showSetupAssistant()
-        case .toggleStartup: hideMenu(); toggleStartup()
+        case .toggleStartup: toggleStartup()
         case .checkUpdates: checkForUpdates()
         case .about: showAbout()
         case .quit: NSApp.terminate(nil)
-        case .setWake(let enabled): setWakeEnabled(enabled)
-        case .allowAutoLock(let allowed): setAutoLockAllowed(allowed)
-        case .configure(let config): configure(config.policy, durationChoice: config.durationChoice)
-        case .customDuration(let unit): customDuration(unit)
-        case .chooseApps(let row): showApplicationPicker(from: row)
+        case .setEnabled(let kind, let enabled):
+            perform { try session(for: kind).setEnabled(enabled) }
+            refreshNow(forceRender: true)
+        case .configure(let kind, let config): applyRule(config, to: kind)
+        case .customDuration(let kind, let unit): customDuration(unit, for: kind)
+        case .chooseApps(let kind, let row): showApplicationPicker(from: row, for: kind)
         }
     }
 
+    private func session(for kind: Protection) -> WakeSessionController {
+        kind == .lock ? lockSession : wakeSession
+    }
+
+    @discardableResult
+    private func applyRule(_ rule: WakeConfiguration, to kind: Protection) -> Bool {
+        perform { try session(for: kind).selectRule(rule) }
+    }
+
     func chooseApplications() {
-        guard wakeSession.isEnabled else { return }
         showMenu()
-        menu.rules.conditionRow.onSelect?()
-        menu.rules.appsRow.onSelect?()
+        menu.sleep.rules.conditionRow.onSelect?()
+        menu.sleep.rules.appsRow.onSelect?()
         writeStatus()
     }
 
-    private func showApplicationPicker(from anchor: MenuChoiceRow) {
-        guard wakeSession.isEnabled else { return }
+    private func showApplicationPicker(from anchor: MenuChoiceRow, for kind: Protection) {
+        let selectionKey = kind == .lock ? "selectedLockApplications" : AppPickerView.selectionKey
         menu.screen.hideHelp()
         let width: CGFloat = 366
         popovers.showPicker(from: anchor, width: width) {
-            let picker = AppPickerView(targets: wakeSession.configuration.policy.applicationTargets,
+            let picker = AppPickerView(targets: session(for: kind).configuration.policy.applicationTargets, selectionKey: selectionKey,
                 apply: { [weak self] targets in
-                    guard let self, self.wakeSession.isEnabled, self.configure(.applications(targets)) else { return }
+                    guard let self, self.applyRule(.init(policy: .applications(targets)), to: kind) else { return }
                     if let data = try? JSONEncoder().encode(targets) {
-                        UserDefaults.standard.set(data, forKey: AppPickerView.selectionKey)
+                        UserDefaults.standard.set(data, forKey: selectionKey)
                     }
                     self.popovers.close(from: 1)
                 }, cancel: { [weak self] in self?.popovers.close(from: 1) })
@@ -210,9 +220,8 @@ import UndercurrentCore
         if popovers.isShown { hideMenu(); return }
         guard let button = statusItem.button else { return }
         checkConditions()
-        refreshNow(forceRender: true)
+        refreshNow(forceRender: true, opening: true)
         popovers.showRoot(menu.column, from: button)
-        menu.panel.scope.menuOpen = popovers.isShown && wakeSession.isEnabled
         scheduleHeaderUpdate()
         writeStatus()
     }
@@ -241,13 +250,13 @@ import UndercurrentCore
         refresh()
     }
 
-    private func customDuration(_ unit: DurationUnit) {
+    private func customDuration(_ unit: DurationUnit, for kind: Protection) {
         let reopen = popovers.isShown
         hideMenu()
         defer { if reopen { DispatchQueue.main.async { [weak self] in self?.showMenu() } } }
         let alert = NSAlert()
         alert.messageText = "自定义\(unit.title)"
-        alert.informativeText = "输入大于零的整数，保存后立即更新当前防休眠会话。"
+        alert.informativeText = "输入大于零的整数。运行中的计时将从保存时重新开始。"
         alert.addButton(withTitle: "保存")
         alert.addButton(withTitle: "取消")
         let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 26))
@@ -258,7 +267,7 @@ import UndercurrentCore
         while alert.runModal() == .alertFirstButtonReturn {
             if let value = Int(input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)), value > 0 {
                 let choice = DurationChoice(value: Double(value), unit: unit, isCustom: true)
-                configure(.duration(seconds: choice.seconds, label: choice.label), durationChoice: choice)
+                applyRule(.init(policy: .duration(seconds: choice.seconds, label: choice.label), durationChoice: choice), to: kind)
                 return
             }
             alert.informativeText = "请输入大于零的整数。"
@@ -290,8 +299,18 @@ import UndercurrentCore
             try wakeSession.resume(.init(policy: policy, durationChoice: request.durationChoice), enabled: enabled,
                                    startedAt: request.resumeStartedAt, expiresAt: request.resumeExpiresAt,
                                    nextDefault: request.nextDefault, waiting: request.resumeWaiting == true)
-            if wakeSession.isEnabled, let allow = request.autoLockAllowed {
-                try wake.setOptions(.init(allowsAutoLock: allow))
+            if let data = request.lockSnapshot {
+                let lock = try ControlRequest.fromSavedState(data)
+                if let policy = lock.policy {
+                    try lockSession.resume(.init(policy: policy, durationChoice: lock.durationChoice),
+                                           enabled: lock.resumeEnabled == true, startedAt: lock.resumeStartedAt,
+                                           expiresAt: lock.resumeExpiresAt, waiting: lock.resumeWaiting == true)
+                }
+            } else if enabled && request.autoLockAllowed == false {
+                // Older snapshots had a shared expiration for both protections.
+                try lockSession.resume(.init(policy: policy, durationChoice: request.durationChoice),
+                                       enabled: true, startedAt: request.resumeStartedAt,
+                                       expiresAt: request.resumeExpiresAt, waiting: request.resumeWaiting == true)
             }
             if let dark = request.resumeBlackout { try blackout.resume(dark) }
         }
@@ -309,11 +328,7 @@ import UndercurrentCore
     }
 
     func setAutoLockAllowed(_ allowed: Bool) {
-        guard wakeSession.isEnabled else { return }
-        perform {
-            try preferences.setSessionOptions(.init(allowsAutoLock: allowed))
-            appLog("AUTO LOCK: " + (allowed ? "allowed" : "prevent idle display sleep"))
-        }
+        perform { try lockSession.setEnabled(!allowed) }
     }
 
     @objc func toggleDisplays() {
@@ -336,23 +351,24 @@ import UndercurrentCore
 
     func cleanup(_ reason: SessionEndReason) {
         end(reason)
+        lockSession.manager.end(reason)
         restoreForLifecycle()
     }
 
     @objc private func toggleStartup() {
         perform { try startup.setEnabled(!startup.isEnabled) }
+        refreshNow(forceRender: true)
     }
 
     @objc private func configureBlackoutShortcut() { hideMenu(); blackoutHotkey?.configure() }
 
 
     func checkConditions() {
-        guard wakeSession.isEnabled else { return }
-        let before = manager.active
-        do { try wakeSession.checkConditions() }
-        catch { errorMessage = error.localizedDescription; appLog("ERROR: \(errorMessage)"); refresh() }
+        for session in [wakeSession, lockSession] where session.isEnabled {
+            do { try session.checkConditions() }
+            catch { errorMessage = error.localizedDescription; appLog("ERROR: \(errorMessage)") }
+        }
         refresh()
-        if before != nil, manager.active == nil { appLog("SESSION END: \(manager.lastEndReason?.rawValue ?? "unknown")") }
     }
 
     @discardableResult
@@ -390,16 +406,15 @@ import UndercurrentCore
         }
     }
 
-    private func refreshNow(forceRender: Bool = false) {
+    private func refreshNow(forceRender: Bool = false, opening: Bool = false) {
         refreshScheduled = false
         onboarding.updateShortcutAvailability(blackoutHotkey?.isRegistered == true && blackoutHotkey?.isRecording == false)
-        let key = RenderKey(configuration: wakeSession.configuration, enabled: wakeSession.isEnabled, active: manager.active != nil,
-            waiting: wakeSession.isWaitingForApplication, allowLock: wake.options.allowsAutoLock, dark: blackout.isDark,
+        let key = RenderKey(sleep: ProtectionState(wakeSession), lock: ProtectionState(lockSession), dark: blackout.isDark,
             startup: startup.isEnabled, canManageStartup: startup.canManage, shortcut: blackoutHotkey?.shortcut,
             recording: blackoutHotkey?.isRecording ?? false, registered: blackoutHotkey?.isRegistered ?? false,
-            blackoutReady: onboarding.canEnterBlackout, introComplete: onboarding.isCompleted, runningCount: manager.runningApplications.count)
+            blackoutReady: onboarding.canEnterBlackout, introComplete: onboarding.isCompleted)
         let changed = lastModelKey != key
-        if changed { updateMenuModel(); lastModelKey = key }
+        if changed { updateMenuModel(key); lastModelKey = key }
         let monitoringChanged = monitor.rescheduleIfNeeded()
         if monitoringChanged { scheduleHeaderUpdate() }
         if forceRender || (popovers.isShown && lastRenderedKey != key) {
@@ -408,52 +423,32 @@ import UndercurrentCore
             lastRenderedKey = key
         }
         if forceRender || popovers.isShown { updateHeader() }
-        if needsStatusWrite || changed || monitoringChanged || forceRender || lastWrittenError != errorMessage { writeStatus() }
+        if !opening && (needsStatusWrite || changed || monitoringChanged || forceRender || lastWrittenError != errorMessage) { writeStatus() }
     }
 
-    private func updateMenuModel() {
+    private func updateMenuModel(_ key: RenderKey) {
         let readyForBlackout = onboarding.canEnterBlackout
         blackoutHotkey?.isEnabled = readyForBlackout || blackout.isDark
-        let presentation = SessionPresentation(session: manager.active, remaining: manager.remaining,
-                                               runningCount: manager.runningApplications.count, configuration: wakeSession.configuration)
-        menu.updateModel(presentation, enabled: wakeSession.isEnabled, allowsAutoLock: wake.options.allowsAutoLock,
-                         blackoutReady: readyForBlackout, dark: blackout.isDark, guideComplete: onboarding.isCompleted,
-                         loginEnabled: startup.isEnabled, canManageLogin: startup.canManage, updateTitle: updateChecker.state.menuTitle)
-        if lastModelKey?.enabled != wakeSession.isEnabled { refreshStatusIcon() }
-        statusItem.button?.toolTip = "undercurrent · " + (wakeSession.isEnabled ? "防休眠开启 · " + wakeSession.configuration.policy.title : "防休眠关闭") + " · 黑屏" + (blackout.isDark ? "开启" : "关闭")
-    }
-
-    private var headerText: String {
-        if !wakeSession.isEnabled { return "已关闭" }
-        if wakeSession.isWaitingForApplication { return "等待 App 运行" }
-        if let remaining = manager.remaining { return "剩余 " + SessionPresentation.minuteClockText(remaining) }
-        if let session = manager.active, session.policy.kind == "application" {
-            let apps = session.policy.applicationTargets
-            return apps.count == 1 ? apps[0].name + "运行中" : "\(manager.runningApplications.count)/\(apps.count) 运行中"
+        menu.updateModel(lock: key.lock, sleep: key.sleep, blackoutReady: readyForBlackout,
+                         dark: key.dark, guideComplete: key.introComplete, loginEnabled: key.startup,
+                         canManageLogin: key.canManageStartup, updateTitle: updateChecker.state.menuTitle)
+        if lastModelKey?.sleep.enabled != key.sleep.enabled || lastModelKey?.lock.enabled != key.lock.enabled {
+            refreshStatusIcon()
         }
-        return "无限期"
+        let features = [(key.lock.enabled, "防锁屏"), (key.sleep.enabled, "防休眠"), (key.dark, "黑屏")]
+        statusItem.button?.toolTip = ([AppMetadata.name] + features.filter { $0.0 }.map { $0.1 }).joined(separator: " · ")
     }
 
     private func updateHeader() {
-        let old = menu.header.renderedStatus
-        menu.header.update(enabled: wakeSession.isEnabled, text: headerText, waiting: wakeSession.isWaitingForApplication)
-        if wakeSession.isEnabled {
-            let apps = wakeSession.configuration.policy.applicationTargets.map(\.name).joined(separator: "、")
-            let scope: String
-            if wakeSession.isWaitingForApplication { scope = "等待 " + apps + " 运行" }
-            else if !apps.isEmpty { scope = apps + " 运行期间" }
-            else if let remaining = manager.remaining { scope = "剩余 " + SessionPresentation.minuteClockText(remaining) + "内" }
-            else { scope = "直到手动结束" }
-            menu.panel.scope.update(scope + (apps.isEmpty && !wake.options.allowsAutoLock ? "，两项同时生效" : ""), scroll: !apps.isEmpty)
-            menu.panel.scope.menuOpen = popovers.isShown
-        }
-        if old != menu.header.renderedStatus { headerUpdateCount += 1 }
+        let previous = (menu.sleep.detail, menu.lock.detail)
+        menu.sleep.render(remaining: manager.remaining)
+        menu.lock.render(remaining: lockSession.manager.remaining)
+        if previous != (menu.sleep.detail, menu.lock.detail) { headerUpdateCount += 1 }
     }
 
     private func renderMenu() {
         uiRenderCount += 1
-        menu.render(enabled: wakeSession.isEnabled, waiting: wakeSession.isWaitingForApplication,
-                    configuration: wakeSession.configuration, allowsAutoLock: wake.options.allowsAutoLock, hotkey: blackoutHotkey)
+        menu.render(hotkey: blackoutHotkey)
     }
 
     func writeStatus() {
@@ -461,9 +456,9 @@ import UndercurrentCore
         lastWrittenError = errorMessage
         statusWriteCount += 1
         var state: [String: Any] = [
-            "schemaVersion": 7, "pid": ProcessInfo.processInfo.processIdentifier, "ready": ready,
+            "schemaVersion": 8, "pid": ProcessInfo.processInfo.processIdentifier, "ready": ready,
             "dark": displays.isDark, "keepAwake": wake.isActive, "wakeEnabled": wakeSession.isEnabled,
-            "allowsAutoLock": wake.options.allowsAutoLock, "preventsDisplaySleep": wake.preventsDisplaySleep,
+            "allowsAutoLock": !lockSession.isEnabled, "preventsDisplaySleep": lockSession.manager.active != nil,
             "waitingForApplication": wakeSession.isWaitingForApplication, "launchAtLogin": startup.isEnabled,
             "displays": displayReadings, "version": AppMetadata.version,
             "accumulatedWakeSeconds": manager.accumulatedDuration,
@@ -481,7 +476,11 @@ import UndercurrentCore
         state["menuTracking"] = popovers.isShown
         state["menuDepth"] = popovers.depth
         state["menuLayoutFits"] = menu.column.layoutIsValid
-        state["menu"] = menu.snapshot(enabled: wakeSession.isEnabled, allowsAutoLock: wake.options.allowsAutoLock, badge: headerText)
+        state["menu"] = menu.snapshot(lockRemaining: lockSession.manager.remaining, sleepRemaining: manager.remaining)
+        var lockState: [String: Any] = ["wakeEnabled": lockSession.isEnabled, "waitingForApplication": lockSession.isWaitingForApplication]
+        SessionStatusSnapshot.append(to: &lockState, manager: lockSession.manager, configuration: lockSession.configuration,
+                                     nextDefault: lockSession.defaultConfiguration, formatter: dateFormatter)
+        state["lockSession"] = lockState
         SessionStatusSnapshot.append(to: &state, manager: manager, configuration: wakeSession.configuration, nextDefault: wakeSession.defaultConfiguration, formatter: dateFormatter)
         statusWriter.write(state)
     }

@@ -4,10 +4,11 @@ import UndercurrentCore
 /// Tracks the business deadline even when every menu and window is closed.
 final class WakeSessionMonitor {
     private let session: WakeSessionController
+    private let lock: WakeSessionController
     private var manager: SessionManager { session.manager }
     private let check: () -> Void
     private let checkpoint: () -> Void
-    private var monitoringKey: MonitoringKey?
+    private var monitoringKey: [MonitoringKey] = []
     private struct MonitoringKey: Equatable {
         let enabled: Bool
         let startedAt: Date?
@@ -18,21 +19,24 @@ final class WakeSessionMonitor {
     private var applicationTimer: DispatchSourceTimer?
     private var usageTimer: DispatchSourceTimer?
 
-    init(session: WakeSessionController, check: @escaping () -> Void, checkpoint: @escaping () -> Void) {
+    init(session: WakeSessionController, lock: WakeSessionController, check: @escaping () -> Void, checkpoint: @escaping () -> Void) {
         self.session = session
+        self.lock = lock
         self.check = check
         self.checkpoint = checkpoint
     }
 
     func rescheduleIfNeeded() -> Bool {
-        let key = MonitoringKey(enabled: session.isEnabled, startedAt: manager.active?.startedAt,
-                                deadline: manager.active?.deadline, kind: session.configuration.policy.kind)
+        let key = [session, lock].map {
+            MonitoringKey(enabled: $0.isEnabled, startedAt: $0.manager.active?.startedAt,
+                          deadline: $0.manager.active?.deadline, kind: $0.configuration.policy.kind)
+        }
         guard monitoringKey != key else { return false }
         monitoringKey = key
         deadlineTimer?.cancel(); deadlineTimer = nil
         applicationTimer?.cancel(); applicationTimer = nil
-        if manager.remaining != nil { scheduleDeadline(for: key) }
-        if key.enabled && key.kind == "application" {
+        scheduleDeadline(for: key)
+        if key.contains(where: { $0.enabled && $0.kind == "application" }) {
             let timer = DispatchSource.makeTimerSource(queue: .main)
             timer.schedule(deadline: .now() + 15, repeating: 15, leeway: .seconds(1))
             timer.setEventHandler { [weak self] in self?.check() }
@@ -51,15 +55,15 @@ final class WakeSessionMonitor {
         return true
     }
 
-    private func scheduleDeadline(for key: MonitoringKey) {
+    private func scheduleDeadline(for key: [MonitoringKey]) {
         deadlineTimer?.cancel()
-        guard let remaining = manager.remaining else { deadlineTimer = nil; return }
+        guard let remaining = [manager.remaining, lock.manager.remaining].compactMap({ $0 }).min() else { deadlineTimer = nil; return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + max(0.02, remaining))
         timer.setEventHandler { [weak self] in
             guard let self, self.monitoringKey == key else { return }
             self.check()
-            if self.manager.remaining != nil { self.scheduleDeadline(for: key) }
+            if self.monitoringKey == key { self.scheduleDeadline(for: key) }
         }
         timer.resume(); deadlineTimer = timer
     }

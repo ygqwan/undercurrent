@@ -12,7 +12,6 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
     private let rowButton = NSButton(title: "关闭所有屏幕", target: nil, action: nil)
     private let titleLabel = NSTextField(labelWithString: "关闭所有屏幕")
     private let helpButton = NSButton()
-    private let checkmark = NSImageView()
     private let shortcutLabel = NSTextField(labelWithString: "")
     private var shortcut = "⌃⌥Q"
     private var tracking: [NSTrackingArea] = []
@@ -36,17 +35,15 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
         rowButton.isTransparent = true
         rowButton.alignment = .left
         rowButton.setAccessibilityRole(.checkBox)
-        titleLabel.font = .menuFont(ofSize: 0)
+        titleLabel.font = .systemFont(ofSize: 14, weight: .medium)
         titleLabel.setAccessibilityElement(false)
-        helpButton.image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: "关闭和恢复屏幕的说明")
+        helpButton.image = NSImage(systemSymbolName: "display", accessibilityDescription: "关闭和恢复屏幕的说明")
         helpButton.isBordered = false
         helpButton.imagePosition = .imageOnly
         helpButton.target = self
         helpButton.action = #selector(showHelp)
-        checkmark.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
-        checkmark.setAccessibilityElement(false)
-        shortcutLabel.font = .menuFont(ofSize: 0)
-        addSubview(checkmark)
+        shortcutLabel.alignment = .right
+        helpButton.symbolConfiguration = .init(pointSize: 15, weight: .medium)
         addSubview(titleLabel)
         addSubview(shortcutLabel)
         // The transparent button covers all labels. Help takes precedence over it.
@@ -61,7 +58,7 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
         guard renderedState != state else { return }
         renderedState = state
         rowButton.isEnabled = enabled
-        checkmark.isHidden = !isDark
+        titleLabel.stringValue = isDark ? "恢复所有屏幕" : "关闭所有屏幕"
         rowButton.setAccessibilityValue(isDark ? 1 : 0)
         self.shortcut = shortcut
         shortcutLabel.stringValue = recording ? "" : shortcut
@@ -75,19 +72,16 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
         "• 作用：仅仅关闭显示器，不感知休眠、锁屏。\n• 使用快捷键 \(shortcut) 将关闭所有屏幕。\n• " + restoreInstruction
     }
     private var restoreInstruction: String { "必须再次使用快捷键 \(shortcut) 才能恢复屏幕显示。" }
-    private var titleWidth: CGFloat {
-        ("关闭所有屏幕" as NSString).size(withAttributes: [.font: NSFont.menuFont(ofSize: 0)]).width + 6
-    }
-    private var helpRect: NSRect { NSRect(x: MenuLayout.primaryTextX + titleWidth + 5, y: 4, width: 18, height: 18) }
+    private var helpRect: NSRect { NSRect(x: 14, y: bounds.midY - 9, width: 18, height: 18) }
 
     override func layout() {
         super.layout()
-        checkmark.frame = NSRect(x: 17, y: 7, width: 12, height: 12)
         rowButton.frame = bounds
-        titleLabel.frame = NSRect(x: MenuLayout.primaryTextX, y: 5, width: titleWidth, height: 18)
         helpButton.frame = helpRect
-        let width = max(44, shortcutLabel.intrinsicContentSize.width)
-        shortcutLabel.frame = NSRect(x: bounds.width - width - 15, y: 5, width: width, height: 18)
+        let width = min(94, max(44, ceil(shortcutLabel.intrinsicContentSize.width)))
+        titleLabel.frame = NSRect(x: MenuLayout.primaryTextX, y: bounds.midY - 11,
+                                  width: bounds.width - MenuLayout.primaryTextX - width - 20, height: 20)
+        shortcutLabel.frame = NSRect(x: bounds.width - width - MenuLayout.wakeControlTrailingInset, y: bounds.midY - 9, width: width, height: 18)
     }
 
     override func updateTrackingAreas() {
@@ -128,12 +122,11 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
     }
     private func updateAppearance() {
         let active = hovered && rowButton.isEnabled
-        let foreground: NSColor = !rowButton.isEnabled ? .disabledControlTextColor : (active ? .selectedMenuItemTextColor : .labelColor)
+        let foreground: NSColor = !rowButton.isEnabled ? .disabledControlTextColor : (active ? .selectedMenuItemTextColor : MenuPalette.text)
         layer?.backgroundColor = (active ? NSColor.selectedContentBackgroundColor : .clear).cgColor
         titleLabel.textColor = foreground
-        checkmark.contentTintColor = foreground
-        helpButton.contentTintColor = active ? foreground : .secondaryLabelColor
-        shortcutLabel.textColor = active ? foreground : .secondaryLabelColor
+        helpButton.contentTintColor = active ? foreground : MenuPalette.accent
+        shortcutLabel.textColor = active ? foreground : MenuPalette.secondary
     }
 
     @objc private func toggleScreens() {

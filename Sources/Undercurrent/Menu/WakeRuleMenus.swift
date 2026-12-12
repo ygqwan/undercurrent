@@ -4,28 +4,22 @@ import UndercurrentCore
 /// A menu item and its AppKit row share the same selection and action. NSMenu
 /// holds the option tree; nonblocking popovers present it at each depth.
 final class WakeRuleMenus {
-    let lock = NSMenuItem(title: "锁屏行为", action: nil, keyEquivalent: "")
     let condition = NSMenuItem(title: "结束条件", action: nil, keyEquivalent: "")
     private let stack: MenuPopoverStack
     private let indefinite = NSMenuItem(title: "无限期", action: nil, keyEquivalent: "")
     private let apps = NSMenuItem(title: "当 App 正在运行时…", action: nil, keyEquivalent: "")
-    private let prevent = NSMenuItem(title: "同时防止自动锁屏", action: nil, keyEquivalent: "")
-    private let allow = NSMenuItem(title: "允许系统自动锁屏", action: nil, keyEquivalent: "")
     private var branches: [DurationUnit: NSMenuItem] = [:]
     private var presets: [(NSMenuItem, DurationChoice)] = []
     private var custom: [DurationUnit: NSMenuItem] = [:]
     private var rows: [NSMenuItem: MenuChoiceRow] = [:]
+    private var actions: [NSMenuItem: () -> Void] = [:]
     private var panels: [NSMenuItem: MenuPopoverController] = [:]
-    var onLockChanged: ((Bool) -> Void)?
     var onConfiguration: ((WakeConfiguration) -> Void)?
     var onCustomDuration: ((DurationUnit) -> Void)?
     var onChooseApps: ((MenuChoiceRow) -> Void)?
 
     init(stack: MenuPopoverStack) {
         self.stack = stack
-        group(lock, items: [prevent, allow])
-        bind(prevent) { [weak self] in self?.onLockChanged?(false) }
-        bind(allow) { [weak self] in self?.onLockChanged?(true) }
         let minutes = makeDurationBranch(.minutes, values: [1, 5, 10, 15, 20, 30, 45, 60])
         let hours = makeDurationBranch(.hours, values: [1, 2, 3, 4, 5, 8, 12, 24])
         group(condition, items: [indefinite, minutes, hours, apps])
@@ -41,7 +35,6 @@ final class WakeRuleMenus {
     }
 
     var appsRow: MenuChoiceRow { rows[apps]! }
-    var lockRow: MenuChoiceRow { rows[lock]! }
     var conditionRow: MenuChoiceRow { rows[condition]! }
 
     private func makeDurationBranch(_ unit: DurationUnit, values: [Int]) -> NSMenuItem {
@@ -64,9 +57,7 @@ final class WakeRuleMenus {
     }
 
     private func bind(_ item: NSMenuItem, action: @escaping () -> Void) {
-        let row = MenuChoiceRow(title: item.title)
-        row.onSelect = { [weak stack] in stack?.close(from: 1); action() }
-        rows[item] = row
+        actions[item] = { [weak stack] in stack?.close(from: 1); action() }
     }
 
     private func group(_ parent: NSMenuItem, items: [NSMenuItem]) {
@@ -74,7 +65,9 @@ final class WakeRuleMenus {
         menu.autoenablesItems = false
         items.forEach(menu.addItem)
         parent.submenu = menu
-        let row = MenuChoiceRow(title: parent.title, showsDisclosure: true)
+        let root = parent === condition
+        let row = MenuChoiceRow(title: parent.title, leading: root ? MenuLayout.primaryTextX : 20,
+                                showsDisclosure: true, style: root ? .detail : .choice)
         rows[parent] = row
         row.onSelect = { [weak self, weak row] in
             guard let self, let row, parent.isEnabled else { return }
@@ -92,6 +85,12 @@ final class WakeRuleMenus {
                 line.boxType = .separator
                 return (nil, line, 6)
             }
+            if let action = actions[item] {
+                let row = MenuChoiceRow(title: item.title)
+                row.onSelect = action
+                row.update(selected: item.state == .on, enabled: true)
+                rows[item] = row
+            }
             guard let row = rows[item] else { return nil }
             return (item, row, 28)
         }
@@ -100,11 +99,8 @@ final class WakeRuleMenus {
         return panel
     }
 
-    func update(_ presentation: SessionPresentation, enabled: Bool, allowsAutoLock: Bool) {
+    func update(_ presentation: SessionPresentation) {
         guard let config = presentation.configuration else { return }
-        if !enabled { stack.close(from: 1) }
-        prevent.state = allowsAutoLock ? .off : .on
-        allow.state = allowsAutoLock ? .on : .off
         indefinite.state = presentation.branch == .indefinite ? .on : .off
         apps.state = presentation.branch == .applications ? .on : .off
         apps.title = presentation.applicationTitle
@@ -120,12 +116,9 @@ final class WakeRuleMenus {
             item.state = selected ? .on : .off
             item.title = "自定义" + unit.title + "…" + (selected ? "（" + config.policy.title + "）" : "")
         }
-        for (item, row) in rows {
-            item.isEnabled = enabled
-            row.update(title: item.title, selected: item.state == .on, enabled: enabled)
+        for (item, row) in rows where item !== condition {
+            row.update(title: item.title, selected: item.state == .on, enabled: true)
         }
-        lockRow.setValue(allowsAutoLock ? allow.title : prevent.title)
-        conditionRow.setValue(config.policy.title)
     }
 }
 

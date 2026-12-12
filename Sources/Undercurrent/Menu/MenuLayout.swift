@@ -1,8 +1,9 @@
 import AppKit
 
 enum MenuLayout {
-    // Match the text origin of a standard NSMenuItem with indentationLevel = 1.
-    static let primaryTextX: CGFloat = 32
+    static let rootWidth: CGFloat = 288
+    static let primaryTextX: CGFloat = 44
+    static let wakeControlTrailingInset: CGFloat = 14
     // Custom menu views include the trailing gutter that AppKit reserves for
     // native submenu arrows. Keep the disclosure column inside that gutter.
     static let disclosureTrailingInset: CGFloat = 18

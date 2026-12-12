@@ -39,6 +39,16 @@ public final class WakeSessionController {
     public var isEnabled: Bool { enabled || manager.active != nil }
     public var isWaitingForApplication: Bool { isEnabled && manager.active == nil && configuration.policy.kind == "application" }
 
+    /// Menu edits can prepare a rule without starting a session.
+    public func selectRule(_ requested: WakeConfiguration) throws {
+        if isEnabled {
+            try configure(requested)
+        } else {
+            try setDefaultConfiguration(requested)
+            onConfigurationChanged?(configuration)
+        }
+    }
+
     public func configure(_ requested: WakeConfiguration) throws {
         guard isEnabled else { throw SessionError.configurationDisabled }
         let normalized = try requested.normalized()

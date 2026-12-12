@@ -15,7 +15,7 @@ private final class PracticeKeyboard: SetupShortcut {
 }
 
 private final class DraftPreferences: SetupPreferenceEditing {
-    var current = SetupPreferences(configuration: .init(), options: .init(), launchAtLogin: false)
+    var current = SetupPreferences(configuration: .init(), launchAtLogin: false)
     var saves = 0
     func commit(original: SetupPreferences, draft: SetupPreferences, shortcut: String) throws {
         current = draft
@@ -89,11 +89,12 @@ final class NativeMenuAndSetupTests: XCTestCase {
         defer { stack.close(); host.close() }
         let menu = StatusMenuContent(stack: stack)
         let configuration = WakeConfiguration()
-        let presentation = SessionPresentation(session: nil, remaining: nil, runningCount: 0, configuration: configuration)
         func render(_ enabled: Bool) {
-            menu.updateModel(presentation, enabled: enabled, allowsAutoLock: false, blackoutReady: false,
+            menu.updateModel(lock: .init(configuration: .init(), enabled: false), sleep: .init(configuration: configuration, enabled: enabled), blackoutReady: false,
                              dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true)
-            menu.render(enabled: enabled, waiting: false, configuration: configuration, allowsAutoLock: false, hotkey: nil)
+            menu.render(hotkey: nil)
+            menu.lock.render(remaining: nil)
+            menu.sleep.render(remaining: nil)
             stack.updateRootSize()
         }
         for initial in [false, true] {
@@ -129,17 +130,18 @@ final class NativeMenuAndSetupTests: XCTestCase {
         let menu = StatusMenuContent(stack: stack)
         let value = DurationChoice(value: 5, unit: .hours)
         let configuration = WakeConfiguration(policy: .duration(seconds: value.seconds, label: value.label), durationChoice: value)
-        let presentation = SessionPresentation(session: nil, remaining: 18000, runningCount: 0, configuration: configuration)
         func render(_ enabled: Bool) {
-            menu.updateModel(presentation, enabled: enabled, allowsAutoLock: false, blackoutReady: false,
+            menu.updateModel(lock: .init(configuration: .init(), enabled: false), sleep: .init(configuration: configuration, enabled: enabled), blackoutReady: false,
                              dark: false, guideComplete: false, loginEnabled: false, canManageLogin: true)
-            menu.render(enabled: enabled, waiting: false, configuration: configuration, allowsAutoLock: false, hotkey: nil)
+            menu.render(hotkey: nil)
+            menu.lock.render(remaining: nil)
+            menu.sleep.render(remaining: nil)
             stack.updateRootSize()
         }
         render(true)
         stack.showRoot(menu.column, from: anchor)
         XCTAssertEqual(stack.depth, 1)
-        menu.rules.conditionRow.onSelect?()
+        menu.sleep.rules.conditionRow.onSelect?()
         XCTAssertEqual(stack.depth, 2)
         func visibleRow(_ title: String) -> MenuChoiceRow? {
             for window in NSApp.windows where window.isVisible {
@@ -152,15 +154,15 @@ final class NativeMenuAndSetupTests: XCTestCase {
         try XCTUnwrap(visibleRow("小时 · 5 小时")).onSelect?()
         XCTAssertEqual(stack.depth, 3)
         var selected: WakeConfiguration?
-        menu.onAction = { if case .configure(let value) = $0 { selected = value } }
+        menu.onAction = { if case .configure(.sleep, let value) = $0 { selected = value } }
         try XCTUnwrap(visibleRow("8 小时")).onSelect?()
         XCTAssertEqual(stack.depth, 1)
         XCTAssertEqual(selected?.durationChoice, .init(value: 8, unit: .hours))
-        let row = menu.rules.conditionRow
+        let row = menu.sleep.rules.conditionRow
         let entered = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
             timestamp: 0, windowNumber: row.window!.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
         // Sweep across nested and direct siblings before their exit events arrive.
-        let lock = menu.rules.lockRow
+        let lock = menu.lock.rules.conditionRow
         let about = try XCTUnwrap(visibleRow("关于 " + AppMetadata.name + "…"))
         func highlighted() -> [MenuChoiceRow] {
             [lock, row, about].filter { ($0.layer?.backgroundColor?.alpha ?? 0) > 0 }
@@ -209,30 +211,96 @@ final class NativeMenuAndSetupTests: XCTestCase {
         XCTAssertEqual(stack.depth, 1)
         let expanded = menu.column.preferredContentSize.height
         render(false)
-        XCTAssertLessThan(menu.column.preferredContentSize.height, expanded)
+        XCTAssertEqual(menu.column.preferredContentSize.width, 288)
+        XCTAssertEqual(menu.column.preferredContentSize.height, expanded)
         XCTAssertTrue(menu.column.layoutIsValid)
-        menu.rules.conditionRow.onSelect?()
-        XCTAssertEqual(stack.depth, 1)
+        menu.sleep.rules.conditionRow.onSelect?()
+        XCTAssertEqual(stack.depth, 2)
     }
 
     @MainActor
-    func testSessionScopeOnlyAnimatesVisibleOverflow() throws {
+    func testCompactMenuAlignmentAndToggleRouting() throws {
         try prepareApp()
-        let scope = SessionScopeView()
-        scope.frame = NSRect(x: 0, y: 0, width: 200, height: 20)
-        scope.update("访达", scroll: true)
-        scope.menuOpen = true
-        XCTAssertFalse(scope.isScrolling)
-        let names = String(repeating: "访达、音乐、日历、", count: 5)
-        scope.update(names, scroll: true)
-        XCTAssertEqual(scope.isScrolling, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
-        scope.menuOpen = false
-        XCTAssertFalse(scope.isScrolling)
-        scope.menuOpen = true
-        scope.update("较短的会话", scroll: true)
-        XCTAssertFalse(scope.isScrolling)
-        scope.update(names, scroll: false)
-        XCTAssertFalse(scope.isScrolling)
+        let menu = StatusMenuContent(stack: MenuPopoverStack())
+        let choice = DurationChoice(value: 30, unit: .minutes)
+        let rule = WakeConfiguration(policy: .duration(seconds: choice.seconds, label: choice.label), durationChoice: choice)
+        menu.updateModel(lock: .init(configuration: rule, enabled: false),
+                         sleep: .init(configuration: .init(policy: .duration(seconds: 18000, label: "5 小时")), enabled: true),
+                         blackoutReady: true, dark: false, guideComplete: true, loginEnabled: true, canManageLogin: true)
+        menu.render(hotkey: nil)
+        menu.lock.render(remaining: nil)
+        menu.sleep.render(remaining: 17700)
+        let root = menu.column.view
+        root.layoutSubtreeIfNeeded()
+        XCTAssertEqual(root.frame.size, NSSize(width: 288, height: 354))
+        XCTAssertEqual(menu.lock.detail, "开启后持续 30 分钟")
+        XCTAssertEqual(menu.sleep.detail, "剩余 4 小时 55 分钟")
+        let controls = descendants(root).compactMap { $0 as? MenuToggleSwitch }
+        XCTAssertEqual(controls.count, 3)
+        for control in controls {
+            XCTAssertEqual(control.track.size, NSSize(width: 28, height: 16))
+            XCTAssertEqual(control.convert(control.track, to: root).maxX, 268)
+        }
+        for row in [menu.lock.rules.conditionRow, menu.sleep.rules.conditionRow] {
+            row.submenuOpen = true
+            let label = try XCTUnwrap(row.subviews.compactMap { $0 as? NSTextField }.first)
+            let arrow = try XCTUnwrap(row.subviews.compactMap { $0 as? NSImageView }.first { !$0.isHidden })
+            XCTAssertEqual(label.frame.midY, row.bounds.midY, accuracy: 0.5)
+            XCTAssertEqual(arrow.frame.midY, row.bounds.midY)
+            row.submenuOpen = false
+        }
+        let labels = descendants(root).compactMap { $0 as? NSTextField }
+        for name in ["关闭所有屏幕", "防止自动锁屏", "防止电脑自动休眠", menu.lock.detail, menu.sleep.detail, "开机自启动"] {
+            let label = try XCTUnwrap(labels.first { $0.stringValue == name })
+            XCTAssertEqual(label.convert(label.bounds, to: root).minX, 50)
+            XCTAssertGreaterThanOrEqual(label.frame.width, label.intrinsicContentSize.width)
+        }
+        var actions = 0
+        menu.onAction = { if case .setEnabled(.lock, true) = $0 { actions += 1 } }
+        try XCTUnwrap(controls.first { $0.superview === menu.lock.control }).performClick(nil)
+        XCTAssertEqual(actions, 1)
+        XCTAssertTrue(menu.sleep.control.renderedEnabled)
+    }
+
+    func testIndependentProtectionAssertions() throws {
+        final class Service: WakeAssertionService {
+            var active = Set<UInt32>()
+            func acquire(_ kind: WakeAssertionKind) throws -> UInt32 {
+                let id: UInt32 = kind == .systemIdleSleep ? 1 : 2
+                active.insert(id)
+                return id
+            }
+            func release(_ id: UInt32) { active.remove(id) }
+        }
+        let service = Service()
+        let sleep = WakeController(.systemIdleSleep, service: service)
+        let lock = WakeController(.displayIdleSleep, service: service)
+        final class Clock: SessionClock {
+            let now = Date()
+            var elapsedTime: TimeInterval = 0
+        }
+        let clock = Clock()
+        func controller(_ wake: WakeController) -> WakeSessionController {
+            WakeSessionController(manager: SessionManager(wake: wake, clock: clock, applicationIsRunning: { _ in false }))
+        }
+        let sleepSession = controller(sleep)
+        let lockSession = controller(lock)
+        var saved: WakeConfiguration?
+        lockSession.onConfigurationChanged = { saved = $0 }
+        try sleepSession.start(.init(policy: .duration(seconds: 300, label: "5 分钟")))
+        let deadline = sleepSession.manager.active?.deadline
+        try lockSession.selectRule(.init(policy: .duration(seconds: 60, label: "1 分钟")))
+        XCTAssertEqual(saved, lockSession.configuration)
+        XCTAssertEqual(service.active, [1])
+        try lockSession.setEnabled(true)
+        XCTAssertEqual(service.active, [1, 2])
+        clock.elapsedTime = 60
+        try lockSession.checkConditions()
+        XCTAssertEqual(service.active, [1])
+        XCTAssertEqual(sleepSession.manager.active?.deadline, deadline)
+        try lockSession.setEnabled(true)
+        try sleepSession.setEnabled(false)
+        XCTAssertEqual(service.active, [2])
     }
 
     @MainActor
@@ -248,15 +316,16 @@ final class NativeMenuAndSetupTests: XCTestCase {
         let targets = [ApplicationTarget(bundleID: "local.sample.alpha", name: "Sample Alpha"),
                        ApplicationTarget(bundleID: "local.sample.beta", name: "Sample Beta")]
         let config = WakeConfiguration(policy: .applications(targets))
-        let presentation = SessionPresentation(session: nil, remaining: nil, runningCount: 0, configuration: config)
-        menu.updateModel(presentation, enabled: true, allowsAutoLock: false, blackoutReady: true,
+        menu.updateModel(lock: .init(configuration: .init(), enabled: false), sleep: .init(configuration: config, enabled: true, waiting: true), blackoutReady: true,
                          dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true)
-        menu.render(enabled: true, waiting: true, configuration: config, allowsAutoLock: false, hotkey: nil)
+        menu.render(hotkey: nil)
+        menu.lock.render(remaining: nil)
+        menu.sleep.render(remaining: nil)
         weak var draft: AppPickerView?
         var saved: [ApplicationTarget]?
         var compact = false
         menu.onAction = { action in
-            guard case .chooseApps(let anchor) = action else { return }
+            guard case .chooseApps(.sleep, let anchor) = action else { return }
             stack.showPicker(from: anchor, width: compact ? 10000 : 366) {
                 let picker = AppPickerView(targets: targets, apply: { saved = $0; stack.close(from: 1) },
                                            cancel: { stack.close(from: 1) })
@@ -266,8 +335,8 @@ final class NativeMenuAndSetupTests: XCTestCase {
         }
         stack.showRoot(menu.column, from: try XCTUnwrap(host.contentView))
         func openPicker() throws {
-            menu.rules.conditionRow.onSelect?()
-            menu.rules.appsRow.onHover?()
+            menu.sleep.rules.conditionRow.onSelect?()
+            menu.sleep.rules.appsRow.onHover?()
             XCTAssertTrue(compact ? stack.depth == 2 : (2...3).contains(stack.depth))
             let picker = try XCTUnwrap(draft)
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))

@@ -104,15 +104,15 @@ final class AppPickerView: NSView, NSTableViewDataSource, NSTableViewDelegate, N
     private let table = NSTableView()
     private let scroll = NSScrollView()
     private let empty = NSTextField(labelWithString: "没有匹配的 App")
-    private let rule = NSTextField(labelWithString: "任一所选 App 运行时保持唤醒")
+    private let rule = NSTextField(labelWithString: "任一所选 App 运行时生效")
     private let cancelButton = NSButton(title: "取消", target: nil, action: nil)
     private let saveButton = PickerApplyButton(frame: .zero)
     private let apply: ([ApplicationTarget]) -> Void
     private let cancel: () -> Void
 
-    init(targets: [ApplicationTarget], apply: @escaping ([ApplicationTarget]) -> Void, cancel: @escaping () -> Void) {
+    init(targets: [ApplicationTarget], selectionKey: String = AppPickerView.selectionKey, apply: @escaping ([ApplicationTarget]) -> Void, cancel: @escaping () -> Void) {
         var initial = targets
-        if initial.isEmpty, let data = UserDefaults.standard.data(forKey: Self.selectionKey),
+        if initial.isEmpty, let data = UserDefaults.standard.data(forKey: selectionKey),
            let saved = try? JSONDecoder().decode([ApplicationTarget].self, from: data) { initial = saved }
         selection = ApplicationSelection(targets: initial)
         self.apply = apply

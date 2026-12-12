@@ -22,10 +22,10 @@ zsh build.sh                      # 构建当前架构，输出 build/undercurre
 
 ## 行为与排查
 
-- 黑屏和防休眠可独立切换。结束会话不应恢复屏幕，修改锁屏策略不应重置计时。真实黑屏测试前先确认恢复快捷键可用。
+- 黑屏、防自动锁屏和防休眠可独立切换。结束会话不应恢复屏幕或重置另一项计时。真实黑屏测试前先确认恢复快捷键可用。
 - 菜单使用非阻塞的 AppKit 弹窗。只更新发生变化的控件，关闭后避免重排。选择时长后保留主菜单，Esc 逐级返回。
 - 会话条件通过到期定时器和 App 生命周期通知检查。累计统计每 30 秒落盘，正常退出时刷新。状态文件可能只反映上次采样，查询实时状态用 `~/Applications/undercurrent.app/Contents/MacOS/undercurrent --status`。
-- `~/Library/Application Support/undercurrent/status.json` 中，`allowsAutoLock` 是保存的锁屏偏好，`preventsDisplaySleep` 表示当前是否持有显示器闲置休眠断言。用同一可执行文件的 `--auto-lock prevent` 或 `--auto-lock allow` 会更改实际偏好和当前会话。
+- `~/Library/Application Support/undercurrent/status.json` 中，`allowsAutoLock` 表示防锁屏开关是否关闭，`lockSession` 保存独立会话，`preventsDisplaySleep` 表示当前是否持有显示器闲置休眠断言。用同一可执行文件的 `--auto-lock prevent` 或 `--auto-lock allow` 会开启或关闭防锁屏会话。
 
 ## 版本与发布
 

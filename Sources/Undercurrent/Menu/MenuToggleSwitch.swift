@@ -13,13 +13,18 @@ final class MenuToggleSwitch: NSButton {
     override var state: NSControl.StateValue {
         didSet { if oldValue != state { needsDisplay = true } }
     }
+    // Preserve the full row hit target even though the track is compact.
+    var track: NSRect {
+        NSRect(x: bounds.maxX - MenuLayout.wakeControlTrailingInset - 28, y: bounds.midY - 8, width: 28, height: 16)
+    }
     override func draw(_ dirtyRect: NSRect) {
+        let rect = track
         let on = state == .on
         let color: NSColor = on ? .systemBlue : NSColor(calibratedWhite: 0.68, alpha: 1)
         color.withAlphaComponent(isEnabled ? (isHighlighted ? 0.86 : 1) : 0.45).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
-        let diameter = bounds.height - 4
-        let knob = NSRect(x: on ? bounds.width - diameter - 2 : 2, y: 2, width: diameter, height: diameter)
+        NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+        let diameter = rect.height - 4
+        let knob = NSRect(x: on ? rect.maxX - diameter - 2 : rect.minX + 2, y: rect.minY + 2, width: diameter, height: diameter)
         NSGraphicsContext.saveGraphicsState()
         let shadow = NSShadow()
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.18)

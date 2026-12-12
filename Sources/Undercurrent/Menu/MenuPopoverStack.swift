@@ -8,6 +8,7 @@ final class MenuPopoverStack: NSObject, NSPopoverDelegate {
         let anchor: NSView
     }
 
+    private let rootPopover = NSPopover()
     private var levels: [Level] = []
     private var dismissal: DispatchWorkItem?
     private var localEvents: Any?
@@ -106,7 +107,7 @@ final class MenuPopoverStack: NSObject, NSPopoverDelegate {
     }
 
     private func show(_ content: MenuPopoverController, from anchor: NSView, edge: NSRectEdge) {
-        let popover = NSPopover()
+        let popover = levels.isEmpty ? rootPopover : NSPopover()
         content.onRowEntered = { [weak self, weak popover] row in
             // The grace period bridges the gap to a child, not a move to a sibling.
             guard let self, let parent = self.levels.firstIndex(where: { $0.popover === popover }),

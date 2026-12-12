@@ -6,7 +6,9 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
     var onHover: (() -> Void)?
     var onHoverExit: (() -> Void)?
     private let title = NSTextField(labelWithString: "")
-    private let valueLabel = NSTextField(labelWithString: "")
+    enum Style { case choice, action(String), detail }
+    private let style: Style
+    private var emphasized = false
     private let checkmark = NSImageView()
     private let disclosure = NSImageView()
     private let button = NSButton(title: "", target: nil, action: nil)
@@ -19,7 +21,8 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
     private var selected = false
     private var hasRendered = false
 
-    init(title: String, leading: CGFloat = 20, width: CGFloat = 180, showsDisclosure: Bool = false) {
+    init(title: String, leading: CGFloat = 20, width: CGFloat = 180, showsDisclosure: Bool = false, style: Style = .choice) {
+        self.style = style
         self.leading = leading
         self.showsDisclosure = showsDisclosure
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 26))
@@ -41,11 +44,17 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
         button.target = self
         button.action = #selector(selectChoice)
         button.setAccessibilityLabel(title)
-        valueLabel.font = .menuFont(ofSize: 12)
-        valueLabel.alignment = .right
-        valueLabel.lineBreakMode = .byTruncatingTail
-        valueLabel.maximumNumberOfLines = 1
-        addSubview(valueLabel)
+        switch style {
+        case .choice: break
+        case .action(let symbol):
+            checkmark.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            checkmark.symbolConfiguration = .init(pointSize: 14, weight: .regular)
+        case .detail:
+            self.title.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            disclosure.image = NSImage(systemSymbolName: showsDisclosure ? "chevron.down" : "chevron.right", accessibilityDescription: nil)
+            disclosure.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
+            disclosure.isHidden = false
+        }
         addSubview(self.title)
         addSubview(checkmark)
         addSubview(disclosure)
@@ -57,11 +66,20 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
         super.layout()
         let disclosureX = bounds.width - MenuLayout.disclosureTrailingInset - MenuLayout.disclosureWidth
         let textEnd = showsDisclosure ? disclosureX - MenuLayout.disclosureTextGap : bounds.width - 12
-        let valueWidth = valueLabel.stringValue.isEmpty ? 0 : min(bounds.width * 0.51, ceil(valueLabel.intrinsicContentSize.width) + 4)
-        valueLabel.frame = NSRect(x: textEnd - valueWidth, y: 5, width: valueWidth, height: 18)
-        title.frame = NSRect(x: leading, y: 5, width: max(0, textEnd - leading - valueWidth - (valueWidth > 0 ? 6 : 0)), height: 18)
-        checkmark.frame = NSRect(x: leading - 15, y: 7, width: 12, height: 12)
-        disclosure.frame = NSRect(x: disclosureX, y: 6, width: MenuLayout.disclosureWidth, height: 14)
+        title.frame = NSRect(x: leading, y: bounds.midY - 10, width: max(0, textEnd - leading), height: 19)
+        checkmark.frame = NSRect(x: leading - 15, y: bounds.midY - 6, width: 12, height: 12)
+        disclosure.frame = NSRect(x: disclosureX, y: bounds.midY - 7, width: MenuLayout.disclosureWidth, height: 14)
+        switch style {
+        case .choice: break
+        case .action:
+            checkmark.frame = NSRect(x: 12, y: bounds.midY - 11, width: 22, height: 22)
+        case .detail:
+            title.sizeToFit()
+            let size = title.frame.size
+            title.frame = NSRect(x: leading, y: floor(bounds.midY - size.height / 2),
+                                 width: min(ceil(size.width), max(0, bounds.width - leading - 30)), height: size.height)
+            disclosure.frame = NSRect(x: title.frame.maxX + 3, y: bounds.midY - 8, width: 11, height: 16)
+        }
         button.frame = bounds
     }
     override func updateTrackingAreas() {
@@ -96,12 +114,10 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
         hovered = false
         updateColors()
     }
-    func setValue(_ text: String) {
-        guard valueLabel.stringValue != text else { return }
-        valueLabel.stringValue = text
-        valueLabel.toolTip = text
-        button.setAccessibilityValue(text)
-        needsLayout = true
+    func setDetail(_ text: String, active: Bool, help: String) {
+        if emphasized != active { emphasized = active; updateColors() }
+        if toolTip != help { toolTip = help }
+        update(title: text, selected: false, enabled: true)
     }
     func update(title: String? = nil, selected: Bool, enabled: Bool) {
         let titleChanged = title.map { $0 != self.title.stringValue } ?? false
@@ -115,7 +131,8 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
         }
         self.selected = selected
         checkmark.isHidden = !selected
-        if valueLabel.stringValue.isEmpty { button.setAccessibilityValue(selected ? 1 : 0) }
+        if case .action = style { checkmark.isHidden = false }
+        if case .choice = style { button.setAccessibilityValue(selected ? 1 : 0) }
         button.isEnabled = enabled
         updateColors()
         if firstRender || titleChanged { needsLayout = true }
@@ -123,11 +140,15 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
     private func updateColors() {
         let active = (hovered || submenuOpen) && button.isEnabled
         layer?.backgroundColor = (active ? NSColor.selectedContentBackgroundColor : .clear).cgColor
-        let color: NSColor = !button.isEnabled ? .disabledControlTextColor : (active ? .selectedMenuItemTextColor : .labelColor)
+        let color: NSColor = !button.isEnabled ? .disabledControlTextColor : (active ? .selectedMenuItemTextColor : MenuPalette.text)
         title.textColor = color
-        valueLabel.textColor = button.isEnabled ? color : .disabledControlTextColor
         checkmark.contentTintColor = color
-        disclosure.contentTintColor = color
+        if !active && button.isEnabled {
+            if case .detail = style { title.textColor = emphasized ? MenuPalette.accent : MenuPalette.secondary }
+            if case .action = style { checkmark.contentTintColor = MenuPalette.secondary }
+            if case .choice = style { checkmark.contentTintColor = MenuPalette.accent }
+        }
+        disclosure.contentTintColor = title.textColor
     }
     @objc private func selectChoice() {
         hoverAction?.cancel()

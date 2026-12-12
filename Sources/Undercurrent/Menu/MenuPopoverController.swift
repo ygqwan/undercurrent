@@ -19,7 +19,7 @@ extension MenuHoverRow {
     }
 }
 
-private final class MenuColumnView: NSVisualEffectView {
+private final class MenuColumnView: NSView {
     let rows: [(NSMenuItem?, NSView, CGFloat)]
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
@@ -40,12 +40,13 @@ private final class MenuColumnView: NSVisualEffectView {
     init(rows: [(NSMenuItem?, NSView, CGFloat)]) {
         self.rows = rows
         super.init(frame: NSRect(x: 0, y: 0, width: 372, height: 600))
-        material = .menu
-        blendingMode = .withinWindow
-        state = .active
         rows.forEach { addSubview($0.1) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func draw(_ dirtyRect: NSRect) {
+        MenuPalette.background.setFill()
+        dirtyRect.fill()
+    }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         guard pointerTracking == nil else { return }
@@ -62,11 +63,10 @@ private final class MenuColumnView: NSVisualEffectView {
             let hidden = item?.isHidden == true
             if row.isHidden != hidden { row.isHidden = hidden }
             if row.isHidden { continue }
-            let rowHeight = (row as? WakePanelMenuView)?.preferredHeight ?? height
-            let frame = NSRect(x: 6, y: y, width: bounds.width - 12, height: rowHeight)
+            let frame = NSRect(x: 6, y: y, width: bounds.width - 12, height: height)
             if row.frame != frame { row.frame = frame; row.needsLayout = true }
             if row.needsLayout { row.layoutSubtreeIfNeeded() }
-            y += rowHeight
+            y += height
         }
     }
 }
@@ -96,8 +96,8 @@ final class MenuPopoverController: NSViewController {
         updateVisibility()
     }
     func updateVisibility() {
-        let heights = rows.map { item, row, height in
-            item?.isHidden == true ? 0 : (row as? WakePanelMenuView)?.preferredHeight ?? height
+        let heights = rows.map { item, _, height in
+            item?.isHidden == true ? 0 : height
         }
         guard renderedHeights != heights else { return }
         renderedHeights = heights
@@ -117,6 +117,6 @@ final class MenuPopoverController: NSViewController {
         guard isViewLoaded else { return true }
         let visible = rows.filter { $0.0?.isHidden != true }.map { $0.1 }
         return MenuLayout.verticalRowsFit(visible, in: view)
-            && visible.compactMap { $0 as? WakePanelMenuView }.allSatisfy { $0.layoutIsValid }
+
     }
 }
