@@ -26,12 +26,25 @@ trap '/bin/rm -rf "$stage"' EXIT
 /usr/bin/ditto "$app" "$stage/undercurrent.app"
 /bin/cp LICENSE NOTICE "$stage/"
 /bin/cp docs/install-release.md "$stage/安装说明.txt"
-/usr/bin/ditto -c -k --sequesterRsrc "$stage" "$output/undercurrent-$release_version-macos-universal.zip"
 /bin/ln -s /Applications "$stage/Applications"
-/usr/bin/hdiutil create -volname "undercurrent $release_version" -srcfolder "$stage" -ov -format UDZO "$output/undercurrent-$release_version-macos-universal.dmg"
-python3 scripts/package-source.py "$output/undercurrent-$release_version-source.tar.gz"
+artifacts=()
+for variant in universal apple-silicon intel; do
+    staged_app="$stage/undercurrent.app"
+    if [[ "$variant" != universal ]]; then
+        architecture=arm64
+        if [[ "$variant" == intel ]]; then architecture=x86_64; fi
+        # Each slice already carries its own signature from the universal build.
+        /usr/bin/xcrun lipo "$binary" -thin "$architecture" -output "$staged_app/Contents/MacOS/undercurrent"
+    fi
+    /usr/bin/codesign --verify --strict --all-architectures "$staged_app"
+    filename="undercurrent-$release_version-macos-$variant.dmg"
+    /usr/bin/hdiutil create -volname "undercurrent $release_version" -srcfolder "$stage" -ov -format UDZO "$output/$filename"
+    artifacts+=("$filename")
+done
+source_archive="undercurrent-$release_version-source.tar.gz"
+python3 scripts/package-source.py "$output/$source_archive"
 (
     cd "$output"
-    /usr/bin/shasum -a 256 "undercurrent-$release_version-macos-universal.zip" "undercurrent-$release_version-macos-universal.dmg" "undercurrent-$release_version-source.tar.gz" > SHA256SUMS
+    /usr/bin/shasum -a 256 "${artifacts[@]}" "$source_archive" > SHA256SUMS
 )
 print "发布产物：$output"

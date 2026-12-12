@@ -3,21 +3,21 @@ import AppKit
 final class AboutWindowController: NSWindowController, NSWindowDelegate {
     private let accumulatedDuration: () -> Double
     private let blackoutCount: () -> Int
-    private let checkForUpdates: () -> Void
+    private let updater: UpdateChecker
     private let showSetup: () -> Void
-    private let checkingUpdates: () -> Bool
+    private let updateStatus = NSTextField(labelWithString: "")
+    private let progress = NSProgressIndicator()
     private let updatesButton = NSButton(title: "检查更新", target: nil, action: nil)
     private let usage = NSTextField(labelWithString: "")
     private let blackoutUsage = NSTextField(labelWithString: "")
     private var timer: DispatchSourceTimer?
     init(accumulatedDuration: @escaping () -> Double, blackoutCount: @escaping () -> Int,
-         checkForUpdates: @escaping () -> Void, checkingUpdates: @escaping () -> Bool, showSetup: @escaping () -> Void) {
+         updater: UpdateChecker, showSetup: @escaping () -> Void) {
         self.showSetup = showSetup
         self.accumulatedDuration = accumulatedDuration
         self.blackoutCount = blackoutCount
-        self.checkForUpdates = checkForUpdates
-        self.checkingUpdates = checkingUpdates
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 440),
+        self.updater = updater
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 490),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init(window: window)
         window.title = "关于 " + AppMetadata.name
@@ -68,9 +68,13 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
         separator.boxType = .separator
         usage.font = .systemFont(ofSize: 17, weight: .medium)
         blackoutUsage.font = .systemFont(ofSize: 17, weight: .medium)
-        let link = NSButton(title: AppMetadata.github.absoluteString, target: self, action: #selector(openGitHub))
-        link.isBordered = false
-        link.contentTintColor = .linkColor
+        updateStatus.textColor = .secondaryLabelColor
+        updateStatus.alignment = .center
+        updateStatus.lineBreakMode = .byTruncatingTail
+        progress.isIndeterminate = false
+        progress.maxValue = 100
+        progress.widthAnchor.constraint(equalToConstant: 420).isActive = true
+        updateStatus.widthAnchor.constraint(equalToConstant: 580).isActive = true
         let open = NSButton(title: "打开 GitHub", target: self, action: #selector(openGitHub))
         let close = NSButton(title: "关闭", target: self, action: #selector(closeWindow))
         close.keyEquivalent = "\u{1b}"
@@ -79,7 +83,7 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
         let guide = NSButton(title: "新人引导…", target: self, action: #selector(openSetup))
         let buttons = NSStackView(views: [guide, updatesButton, open, close])
         buttons.spacing = 16
-        let stack = NSStackView(views: [header, separator, blackoutUsage, usage, link, buttons])
+        let stack = NSStackView(views: [header, separator, blackoutUsage, usage, updateStatus, progress, buttons])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 14
@@ -100,13 +104,23 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
         let text = "累计防休眠：\(minutes / 1440) 天 \(minutes / 60 % 24) 小时 \(minutes % 60) 分钟"
         if usage.stringValue != text { usage.stringValue = text }
         blackoutUsage.stringValue = "累计黑屏次数：\(max(0, blackoutCount())) 次"
-        updatesButton.isEnabled = !checkingUpdates()
-        updatesButton.title = checkingUpdates() ? "正在检查…" : "检查更新"
+        refreshUpdate()
+    }
+
+    func refreshUpdate() {
+        guard window?.isVisible == true else { return }
+        let state = updater.state
+        updatesButton.title = state.actionTitle ?? "正在验证…"
+        updatesButton.isEnabled = state.actionTitle != nil
+        updateStatus.stringValue = state.message
+        updateStatus.isHidden = state.message.isEmpty
+        progress.isHidden = state.percentage == nil
+        progress.doubleValue = Double(state.percentage ?? 0)
     }
     @objc private func openSetup() { close(); showSetup() }
     @objc private func openGitHub() { NSWorkspace.shared.open(AppMetadata.github) }
     @objc private func closeWindow() { close() }
-    @objc private func checkUpdates() { checkForUpdates(); refresh() }
+    @objc private func checkUpdates() { updater.performAction() }
     func windowWillClose(_ notification: Notification) { timer?.cancel(); timer = nil }
     deinit { timer?.cancel() }
 }

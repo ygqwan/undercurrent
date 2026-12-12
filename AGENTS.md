@@ -33,7 +33,7 @@ zsh build.sh                      # 构建当前架构，输出 build/undercurre
 
 ```sh
 zsh build.sh --universal          # 仅构建 Apple Silicon 和 Intel 通用应用
-zsh scripts/package.sh            # 通用构建并生成 DMG、ZIP、源码包和 SHA256SUMS
+zsh scripts/package.sh            # 生成 Universal、Apple Silicon、Intel 三种 DMG、源码包和 SHA256SUMS
 python3 scripts/verify-release.py # 校验 build/releases/<版本>/ 中的实际产物
 ```
 

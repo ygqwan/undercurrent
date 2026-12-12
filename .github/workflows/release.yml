@@ -74,8 +74,11 @@ jobs:
           cat > release-notes.md <<'EOF'
           支持 macOS 13+，Apple Silicon / Intel 通用应用。
 
-          - DMG：打开后将 undercurrent.app 拖入 Applications。
-          - ZIP：解压后将应用复制到 /Applications 或 ~/Applications。
+          任选一个 DMG，打开后将 undercurrent.app 拖入 Applications。
+          - universal.dmg 通用版，适合所有支持的 Mac。不确定时选这个。
+          - apple-silicon.dmg 适用于 Apple 芯片。
+          - intel.dmg 适用于 Intel 芯片。
+
           - SHA256SUMS：用于校验下载文件。
           - source.tar.gz：本版本的可构建源码及 GPL-3.0-or-later 许可证。
 

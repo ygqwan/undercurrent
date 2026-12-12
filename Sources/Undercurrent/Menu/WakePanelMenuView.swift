@@ -58,6 +58,7 @@ final class WakePanelMenuView: NSView {
     func update(enabled: Bool, waiting: Bool, configuration: WakeConfiguration, allowsAutoLock: Bool) {
         if self.enabled != enabled {
             self.enabled = enabled
+            needsDisplay = true
             if !enabled { scope.menuOpen = false }
             sessionCard.isHidden = !enabled
             editor.isHidden = !enabled
@@ -66,10 +67,9 @@ final class WakePanelMenuView: NSView {
             needsLayout = true
         }
         master.update(enabled: enabled)
-        summaryLock.stringValue = "锁屏行为　　" + (allowsAutoLock ? "允许系统自动锁屏" : "同时防止自动锁屏")
-        summaryCondition.stringValue = "结束条件　　" + configuration.policy.title
+        updateSummary(summaryLock, title: "锁屏行为", value: allowsAutoLock ? "允许系统自动锁屏" : "同时防止自动锁屏")
+        updateSummary(summaryCondition, title: "结束条件", value: configuration.policy.title)
         summaryCondition.toolTip = configuration.policy.title
-        for label in [summaryLock, summaryCondition] { label.textColor = .secondaryLabelColor }
         let style: WakeStatusStyle = waiting ? .waiting : .running
         sessionCard.fill = style.surface
         stateLabel.textColor = style.foreground
@@ -77,6 +77,13 @@ final class WakePanelMenuView: NSView {
         updateEffect(systemEffect, text: "防止电脑自动休眠", style: style)
         updateEffect(lockEffect, text: allowsAutoLock ? "自动锁屏按系统设置" : "防止系统自动锁屏",
                      style: allowsAutoLock ? .off : style)
+    }
+
+    private func updateSummary(_ label: NSTextField, title: String, value: String) {
+        let text = NSMutableAttributedString(string: title + "　　", attributes: [.foregroundColor: NSColor.secondaryLabelColor])
+        text.append(NSAttributedString(string: value, attributes: [.foregroundColor: NSColor.labelColor]))
+        text.addAttribute(.font, value: NSFont.systemFont(ofSize: 13), range: NSRange(location: 0, length: text.length))
+        label.attributedStringValue = text
     }
 
     private func updateEffect(_ label: NSTextField, text: String, style: WakeStatusStyle) {
@@ -112,7 +119,7 @@ final class WakePanelMenuView: NSView {
     }
     override func draw(_ dirtyRect: NSRect) {
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-        NSColor.controlBackgroundColor.withAlphaComponent(0.48).setFill()
+        NSColor.controlBackgroundColor.withAlphaComponent(enabled ? 0.48 : 1).setFill()
         box.fill()
         NSColor.separatorColor.setStroke()
         box.stroke()

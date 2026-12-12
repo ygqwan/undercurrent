@@ -15,4 +15,4 @@
 
 参考提交的 `.github` 只有 Pull Request 模板，没有 workflows。README 将 Amphetamine 6 指向 TestFlight，将 Amphetamine 5 指向 Mac App Store，并链接 PowerProtect 的 GitHub 发布安装包；无法从这个仓库复用应用的自动构建流程。
 
-undercurrent 使用自己的 Swift Package、GitHub Actions 和 DMG/ZIP 打包流程。协议参考其 GPL v3 或更高版本选择，项目根目录 LICENSE 保留 GPL 官方原文，NOTICE 声明 undercurrent 的 GPL-3.0-or-later 许可。本项目不复用 Amphetamine 的名称或图标，也不要求额外 CLA。
+undercurrent 使用自己的 Swift Package、GitHub Actions 和 DMG 打包流程。协议参考其 GPL v3 或更高版本选择，项目根目录 LICENSE 保留 GPL 官方原文，NOTICE 声明 undercurrent 的 GPL-3.0-or-later 许可。本项目不复用 Amphetamine 的名称或图标，也不要求额外 CLA。

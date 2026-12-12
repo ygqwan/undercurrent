@@ -1,7 +1,7 @@
 import AppKit
 import UndercurrentCore
 
-final class StatusMenuController: NSObject {
+@MainActor final class StatusMenuController: NSObject {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let manager: SessionManager
     private let wakeSession: WakeSessionController
@@ -14,7 +14,7 @@ final class StatusMenuController: NSObject {
     private lazy var preferences = SetupPreferencesController(session: wakeSession, wake: wake, login: startup)
     private let onboarding: BlackoutOnboardingState
     private var setupAssistant: SetupAssistantController?
-    private let updateChecker = UpdateChecker()
+    private lazy var updateChecker = UpdateChecker()
     var blackoutHotkey: BlackoutHotkey? {
         didSet {
             blackoutHotkey?.onChange = { [weak self] in
@@ -27,8 +27,7 @@ final class StatusMenuController: NSObject {
     private lazy var about = AboutWindowController(accumulatedDuration: { [weak self] in
         self?.manager.accumulatedDuration ?? 0
     }, blackoutCount: { [weak self] in self?.blackout.accumulatedBlackoutCount ?? 0 },
-       checkForUpdates: { [weak self] in self?.checkForUpdates() },
-       checkingUpdates: { [weak self] in self?.updateChecker.isChecking ?? false },
+       updater: updateChecker,
        showSetup: { [weak self] in self?.showSetupAssistant() })
     private var headerTimer: DispatchSourceTimer?
     private var refreshScheduled = false
@@ -55,7 +54,6 @@ final class StatusMenuController: NSObject {
         let registered: Bool
         let blackoutReady: Bool
         let introComplete: Bool
-        let checkingUpdates: Bool
         let runningCount: Int
     }
     private var lastModelKey: RenderKey?
@@ -89,7 +87,11 @@ final class StatusMenuController: NSObject {
             self?.needsStatusWrite = true
             self?.refresh()
         }
-        updateChecker.onChange = { [weak self] in self?.refresh() }
+        updateChecker.onChange = { [weak self] in
+            guard let self else { return }
+            self.about.refreshUpdate()
+            self.menu.updateDownloadTitle(self.updateChecker.state.menuTitle)
+        }
     }
 
     func startMonitoring() {
@@ -201,7 +203,7 @@ final class StatusMenuController: NSObject {
     }
 
     @objc func showAbout() { hideMenu(); about.show() }
-    @objc private func checkForUpdates() { hideMenu(); updateChecker.check() }
+    @objc private func checkForUpdates() { showAbout(); updateChecker.check() }
     func showMenu() { if !popovers.isShown { toggleMenu() } }
 
     @objc private func toggleMenu() {
@@ -395,7 +397,7 @@ final class StatusMenuController: NSObject {
             waiting: wakeSession.isWaitingForApplication, allowLock: wake.options.allowsAutoLock, dark: blackout.isDark,
             startup: startup.isEnabled, canManageStartup: startup.canManage, shortcut: blackoutHotkey?.shortcut,
             recording: blackoutHotkey?.isRecording ?? false, registered: blackoutHotkey?.isRegistered ?? false,
-            blackoutReady: onboarding.canEnterBlackout, introComplete: onboarding.isCompleted, checkingUpdates: updateChecker.isChecking, runningCount: manager.runningApplications.count)
+            blackoutReady: onboarding.canEnterBlackout, introComplete: onboarding.isCompleted, runningCount: manager.runningApplications.count)
         let changed = lastModelKey != key
         if changed { updateMenuModel(); lastModelKey = key }
         let monitoringChanged = monitor.rescheduleIfNeeded()
@@ -416,7 +418,7 @@ final class StatusMenuController: NSObject {
                                                runningCount: manager.runningApplications.count, configuration: wakeSession.configuration)
         menu.updateModel(presentation, enabled: wakeSession.isEnabled, allowsAutoLock: wake.options.allowsAutoLock,
                          blackoutReady: readyForBlackout, dark: blackout.isDark, guideComplete: onboarding.isCompleted,
-                         loginEnabled: startup.isEnabled, canManageLogin: startup.canManage, checking: updateChecker.isChecking)
+                         loginEnabled: startup.isEnabled, canManageLogin: startup.canManage, updateTitle: updateChecker.state.menuTitle)
         if lastModelKey?.enabled != wakeSession.isEnabled { refreshStatusIcon() }
         statusItem.button?.toolTip = "undercurrent · " + (wakeSession.isEnabled ? "防休眠开启 · " + wakeSession.configuration.policy.title : "防休眠关闭") + " · 黑屏" + (blackout.isDark ? "开启" : "关闭")
     }

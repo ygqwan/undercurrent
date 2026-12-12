@@ -74,15 +74,20 @@ final class StatusMenuContent {
     }
 
     func updateModel(_ presentation: SessionPresentation, enabled: Bool, allowsAutoLock: Bool, blackoutReady: Bool,
-                     dark: Bool, guideComplete: Bool, loginEnabled: Bool, canManageLogin: Bool, checking: Bool) {
+                     dark: Bool, guideComplete: Bool, loginEnabled: Bool, canManageLogin: Bool, updateTitle: String = "检查更新…") {
         rules.update(presentation, enabled: enabled, allowsAutoLock: allowsAutoLock)
         blackout.isEnabled = blackoutReady || dark
         blackout.state = dark ? .on : .off
         guide.isHidden = guideComplete
         launch.state = loginEnabled ? .on : .off
         launch.isEnabled = canManageLogin
-        updates.title = checking ? "正在检查更新…" : "检查更新…"
-        updates.isEnabled = !checking
+        updateDownloadTitle(updateTitle)
+    }
+
+    func updateDownloadTitle(_ title: String) {
+        guard updates.title != title else { return }
+        updates.title = title
+        choices[updates]?.update(title: title, selected: false, enabled: true)
     }
 
     func render(enabled: Bool, waiting: Bool, configuration: WakeConfiguration, allowsAutoLock: Bool, hotkey: BlackoutHotkey?) {

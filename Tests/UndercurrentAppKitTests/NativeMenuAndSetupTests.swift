@@ -92,7 +92,7 @@ final class NativeMenuAndSetupTests: XCTestCase {
         let presentation = SessionPresentation(session: nil, remaining: nil, runningCount: 0, configuration: configuration)
         func render(_ enabled: Bool) {
             menu.updateModel(presentation, enabled: enabled, allowsAutoLock: false, blackoutReady: false,
-                             dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true, checking: false)
+                             dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true)
             menu.render(enabled: enabled, waiting: false, configuration: configuration, allowsAutoLock: false, hotkey: nil)
             stack.updateRootSize()
         }
@@ -132,7 +132,7 @@ final class NativeMenuAndSetupTests: XCTestCase {
         let presentation = SessionPresentation(session: nil, remaining: 18000, runningCount: 0, configuration: configuration)
         func render(_ enabled: Bool) {
             menu.updateModel(presentation, enabled: enabled, allowsAutoLock: false, blackoutReady: false,
-                             dark: false, guideComplete: false, loginEnabled: false, canManageLogin: true, checking: false)
+                             dark: false, guideComplete: false, loginEnabled: false, canManageLogin: true)
             menu.render(enabled: enabled, waiting: false, configuration: configuration, allowsAutoLock: false, hotkey: nil)
             stack.updateRootSize()
         }
@@ -250,7 +250,7 @@ final class NativeMenuAndSetupTests: XCTestCase {
         let config = WakeConfiguration(policy: .applications(targets))
         let presentation = SessionPresentation(session: nil, remaining: nil, runningCount: 0, configuration: config)
         menu.updateModel(presentation, enabled: true, allowsAutoLock: false, blackoutReady: true,
-                         dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true, checking: false)
+                         dark: false, guideComplete: true, loginEnabled: false, canManageLogin: true)
         menu.render(enabled: true, waiting: true, configuration: config, allowsAutoLock: false, hotkey: nil)
         weak var draft: AppPickerView?
         var saved: [ApplicationTarget]?

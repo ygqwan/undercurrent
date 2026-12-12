@@ -30,7 +30,7 @@ if !arguments.isEmpty {
 if NSRunningApplication.runningApplications(withBundleIdentifier: AppPaths.bundleID)
     .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier && !$0.isTerminated }) { exit(0) }
 let app = NSApplication.shared
-let delegate = AppDelegate()
+let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
 app.setActivationPolicy(.accessory)
 app.run()

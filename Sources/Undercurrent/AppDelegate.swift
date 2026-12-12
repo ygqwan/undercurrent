@@ -2,7 +2,7 @@ import AppKit
 import UndercurrentCore
 import Darwin
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let displays = DisplayManager()
     private let wake = WakeController(options: WakeOptionsStore.load())
     private let onboarding = BlackoutOnboardingState(isCompleted: BlackoutConsentStore.isCompleted(at: AppPaths.blackoutConsent))

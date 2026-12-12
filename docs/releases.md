@@ -43,11 +43,11 @@ git push origin v1.0.0
 
 ## GitHub Actions
 
-`ci.yml` 在 main、Pull Request 或手动运行时执行：版本校验、脚本测试、核心测试、双架构 Release 构建、DMG/ZIP/源码打包，以及实际产物验证。预览产物保存 14 天。
+`ci.yml` 在 main、Pull Request 或手动运行时执行：版本校验、脚本测试、核心测试、双架构 Release 构建、三种 DMG 和源码打包，以及实际产物验证。预览产物保存 14 天。
 
 `release.yml` 在推送 `v[0-9]*` 标签时运行，也支持手动填写已存在的版本标签。构建任务只有仓库读权限，发布任务通过内置 `GITHUB_TOKEN` 使用 `contents: write` 创建 GitHub Release，不需要个人访问令牌。
 
-流程为：检出标签 → 校验版本和提交 → 测试 → 构建 arm64 与 x86_64 → lipo 合并 → 本地签名 → DMG/ZIP/源码包 → SHA-256 校验 → 上传产物 → 创建 Release。
+流程为：检出标签 → 校验版本和提交 → 测试 → 构建 arm64 与 x86_64 → lipo 合并 → 本地签名 → 三种 DMG 和源码包 → SHA-256 校验 → 上传产物 → 创建 Release。
 
 已有同名 Release 时创建失败，不静默替换已经分发的文件。
 
@@ -57,8 +57,9 @@ git push origin v1.0.0
 
 | 文件 | 用途 |
 | --- | --- |
-| `undercurrent-<版本>-macos-universal.dmg` | 拖拽安装，含应用、许可证与中文安装说明 |
-| `undercurrent-<版本>-macos-universal.zip` | 解压安装，内容与 DMG 对应 |
+| `undercurrent-<版本>-macos-universal.dmg` | 通用版，支持 Apple 芯片和 Intel |
+| `undercurrent-<版本>-macos-apple-silicon.dmg` | Apple 芯片（arm64） |
+| `undercurrent-<版本>-macos-intel.dmg` | Intel 芯片（x86_64） |
 | `undercurrent-<版本>-source.tar.gz` | 可构建源码、脚本、文档与开源协议 |
 | `SHA256SUMS` | 下载文件完整性校验 |
 
@@ -78,6 +79,8 @@ git push origin v1.0.0
 
 `https://api.github.com/repos/ygqwan/undercurrent/releases/latest`
 
-应用按数字比较稳定版本，`1.0` 与 `1.0.0` 等价，`1.10` 大于 `1.9`。发现新版本后经用户点击打开该仓库的 GitHub 发布页，用户退出旧版并替换应用。没有公开 Release 或仓库暂不可访问时显示暂无正式版本。
+应用按数字比较正式版本。用户点击“下载更新”后，优先选择当前芯片对应的 DMG，缺少匹配包时回退到 Universal。架构包的文件名和 Release 路径必须与标签一致。发布后请确认 GitHub API 为各 DMG 返回了 size 和 sha256 格式的 digest。
 
-未来可扩展独立的自动更新模块；当前不下载、替换或自动重启应用，避免破坏正在运行的黑屏与休眠状态。
+下载由应用持有，关闭“关于”窗口不会取消。文件保存在 `~/Library/Caches/com.ygqwan.undercurrent/Updates/`。下载完成和打开前均核对字节数与 SHA-256。摘要来自同一份 GitHub 发布元数据，只用于校验文件完整性，不提供独立的发布者身份验证。保留 macOS 下载隔离标记。用户点击后打开 DMG，手动退出并拖放替换应用。应用不会自行覆盖或重启。
+
+本地可运行 `UNDERCURRENT_LIVE_DOWNLOAD=1 xcrun swift test --scratch-path build/.swiftpm --filter UpdateTests` 验证真实下载。此测试使用 v1.0.1 的固定通用版安装包，不打开或安装它。
