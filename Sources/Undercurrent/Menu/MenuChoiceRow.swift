@@ -1,7 +1,7 @@
 import AppKit
 
 /// A clickable popover row with optional selection, value and disclosure.
-final class MenuChoiceRow: NSView {
+final class MenuChoiceRow: NSView, MenuHoverRow {
     var onSelect: (() -> Void)?
     var onHover: (() -> Void)?
     var onHoverExit: (() -> Void)?
@@ -72,7 +72,9 @@ final class MenuChoiceRow: NSView {
         tracking = area
     }
     override func mouseEntered(with event: NSEvent) {
-        hovered = true; updateColors()
+        claimHover()
+        hovered = true
+        updateColors()
         if button.isEnabled, onHover != nil {
             hoverAction?.cancel()
             let action = DispatchWorkItem { [weak self] in
@@ -84,10 +86,15 @@ final class MenuChoiceRow: NSView {
         }
     }
     override func mouseExited(with event: NSEvent) {
+        guard hovered else { return }
+        clearHover()
+        onHoverExit?()
+    }
+    func clearHover() {
+        guard hovered else { return }
         hoverAction?.cancel()
         hovered = false
         updateColors()
-        onHoverExit?()
     }
     func setValue(_ text: String) {
         guard valueLabel.stringValue != text else { return }

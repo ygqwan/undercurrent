@@ -15,7 +15,7 @@ elif [[ $# -ne 0 ]]; then
 fi
 
 if ! /usr/bin/xcrun --find swiftc >/dev/null 2>&1; then
-    print -u2 '需要先安装 Apple Xcode Command Line Tools，详见 README.md。'
+    print -u2 '需要先安装 Apple Xcode Command Line Tools，详见 AGENTS.md。'
     exit 1
 fi
 

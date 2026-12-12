@@ -6,7 +6,7 @@ private final class ScreenHelpPanel: NSPanel {
 }
 
 /// The entire row toggles blackout except for the help button.
-final class ScreenControlMenuView: NSView {
+final class ScreenControlMenuView: NSView, MenuHoverRow {
     weak var owningMenu: NSMenu?
     var onToggle: (() -> Void)?
     private let rowButton = NSButton(title: "关闭所有屏幕", target: nil, action: nil)
@@ -106,15 +106,25 @@ final class ScreenControlMenuView: NSView {
                 guard let self, self.helpHovered, self.window != nil else { return }
                 self.showHelp()
             }
-        } else { hovered = true; updateAppearance() }
+        } else {
+            claimHover()
+            hovered = true
+            updateAppearance()
+        }
     }
     override func mouseExited(with event: NSEvent) {
         if event.trackingArea?.userInfo?["help"] as? Bool == true { helpHovered = false; hideHelp() }
-        else { hovered = false; helpHovered = false; hideHelp(); updateAppearance() }
+        else { clearHover() }
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { hovered = false; helpHovered = false; hideHelp(); updateAppearance() }
+        if window == nil { clearHover() }
+    }
+    func clearHover() {
+        hovered = false
+        helpHovered = false
+        hideHelp()
+        updateAppearance()
     }
     private func updateAppearance() {
         let active = hovered && rowButton.isEnabled

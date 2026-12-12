@@ -10,7 +10,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 args = parser.parse_args()
 version = json.loads((root / "version.json").read_text())["version"]
-paths = ["Package.swift", "version.json", "README.md", "LICENSE", "NOTICE", "CONTRIBUTING.md", "THIRD_PARTY_NOTICES.md",
+paths = ["Package.swift", "version.json", "README.md", "AGENTS.md", "LICENSE", "NOTICE", "CONTRIBUTING.md", "THIRD_PARTY_NOTICES.md",
          ".gitignore", ".github", "Sources", "Tests", "Resources", "scripts", "docs", "build.sh", "start.sh"]
 def keep(member):
     if "__pycache__" in member.name or member.name.endswith(".pyc") or member.name.endswith(".DS_Store"):

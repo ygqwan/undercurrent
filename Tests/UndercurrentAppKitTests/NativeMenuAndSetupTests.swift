@@ -156,11 +156,29 @@ final class NativeMenuAndSetupTests: XCTestCase {
         try XCTUnwrap(visibleRow("8 小时")).onSelect?()
         XCTAssertEqual(stack.depth, 1)
         XCTAssertEqual(selected?.durationChoice, .init(value: 8, unit: .hours))
-        // Reopen through the delayed hover entry point. Cross the gap within
-        // the grace interval, then leave the entire chain.
         let row = menu.rules.conditionRow
         let entered = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
             timestamp: 0, windowNumber: row.window!.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
+        // Sweep across nested and direct siblings before their exit events arrive.
+        let lock = menu.rules.lockRow
+        let about = try XCTUnwrap(visibleRow("关于 " + AppMetadata.name + "…"))
+        func highlighted() -> [MenuChoiceRow] {
+            [lock, row, about].filter { ($0.layer?.backgroundColor?.alpha ?? 0) > 0 }
+        }
+        lock.mouseEntered(with: entered)
+        lock.onSelect?()
+        XCTAssertEqual(stack.depth, 2)
+        XCTAssertEqual(highlighted(), [lock])
+        row.mouseEntered(with: entered)
+        XCTAssertEqual(stack.depth, 1)
+        XCTAssertEqual(highlighted(), [row])
+        about.mouseEntered(with: entered)
+        XCTAssertEqual(highlighted(), [about])
+        RunLoop.current.run(until: Date().addingTimeInterval(0.24))
+        XCTAssertEqual(stack.depth, 1, "A skipped row must not open its submenu later")
+
+        // Reopen through the delayed hover entry point. Cross the gap within
+        // the grace interval, then leave the entire chain.
         row.mouseEntered(with: entered)
         XCTAssertEqual(stack.depth, 1)
         RunLoop.current.run(until: Date().addingTimeInterval(0.24))

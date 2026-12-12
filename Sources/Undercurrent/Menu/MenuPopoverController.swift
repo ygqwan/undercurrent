@@ -1,9 +1,40 @@
 import AppKit
 
+@MainActor
+protocol MenuHoverRow: NSView {
+    func clearHover()
+}
+
+extension MenuHoverRow {
+    func claimHover() {
+        // Rule rows are nested inside the editor, system actions are direct children.
+        var ancestor = superview
+        while let view = ancestor {
+            if let column = view as? MenuColumnView {
+                column.enter(self)
+                return
+            }
+            ancestor = view.superview
+        }
+    }
+}
+
 private final class MenuColumnView: NSVisualEffectView {
     let rows: [(NSMenuItem?, NSView, CGFloat)]
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
+    weak var hoveredRow: (any MenuHoverRow)?
+    var onRowEntered: ((NSView) -> Void)?
+
+    func enter(_ row: any MenuHoverRow) {
+        // A new enter can arrive before the previous exit.
+        if hoveredRow !== row {
+            hoveredRow?.clearHover()
+            hoveredRow = row
+        }
+        onRowEntered?(row)
+    }
+
     private var pointerTracking: NSTrackingArea?
     override var isFlipped: Bool { true }
     init(rows: [(NSMenuItem?, NSView, CGFloat)]) {
@@ -43,6 +74,12 @@ private final class MenuColumnView: NSVisualEffectView {
 final class MenuPopoverController: NSViewController {
     var onPointerEntered: (() -> Void)?
     var onPointerExited: (() -> Void)?
+    var onRowEntered: ((NSView) -> Void)?
+    func resetHover() {
+        guard isViewLoaded, let column = view as? MenuColumnView else { return }
+        column.hoveredRow?.clearHover()
+        column.hoveredRow = nil
+    }
     private let rows: [(NSMenuItem?, NSView, CGFloat)]
     private let width: CGFloat
     private var renderedHeights: [CGFloat]?
@@ -53,6 +90,7 @@ final class MenuPopoverController: NSViewController {
         let column = MenuColumnView(rows: rows)
         column.onPointerEntered = { [weak self] in self?.onPointerEntered?() }
         column.onPointerExited = { [weak self] in self?.onPointerExited?() }
+        column.onRowEntered = { [weak self] in self?.onRowEntered?($0) }
         view = column
         renderedHeights = nil
         updateVisibility()

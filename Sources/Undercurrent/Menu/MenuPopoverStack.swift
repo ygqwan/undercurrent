@@ -107,6 +107,13 @@ final class MenuPopoverStack: NSObject, NSPopoverDelegate {
 
     private func show(_ content: MenuPopoverController, from anchor: NSView, edge: NSRectEdge) {
         let popover = NSPopover()
+        content.onRowEntered = { [weak self, weak popover] row in
+            // The grace period bridges the gap to a child, not a move to a sibling.
+            guard let self, let parent = self.levels.firstIndex(where: { $0.popover === popover }),
+                  self.levels.indices.contains(parent + 1),
+                  self.levels[parent + 1].anchor !== row else { return }
+            self.close(from: parent + 1)
+        }
         popover.contentViewController = content
         popover.behavior = .applicationDefined
         popover.animates = false
@@ -125,6 +132,7 @@ final class MenuPopoverStack: NSObject, NSPopoverDelegate {
         levels.removeSubrange(index...)
         for level in removed.reversed() {
             (level.anchor as? MenuChoiceRow)?.submenuOpen = false
+            (level.popover.contentViewController as? MenuPopoverController)?.resetHover()
             level.popover.delegate = nil
             level.popover.performClose(nil)
             level.popover.contentViewController = nil
