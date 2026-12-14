@@ -32,6 +32,47 @@ final class NativeMenuAndSetupTests: XCTestCase {
     }
 
     @MainActor
+    func testRecorderShowsPrivacyTipBelowShortcut() throws {
+        try prepareApp()
+        let recorder = ShortcutRecorder(current: .standard)
+        let labels = recorder.subviews.compactMap { $0 as? NSTextField }
+        let tip = try XCTUnwrap(labels.first { $0.stringValue.contains("黑屏隐私保护") })
+        let heading = try XCTUnwrap(labels.first { $0.stringValue.contains("继续工作") })
+        let first = try XCTUnwrap(labels.first { $0.stringValue.contains("按一次快捷键") })
+        XCTAssertLessThan(tip.frame.maxY, first.frame.minY)
+        XCTAssertLessThan(first.frame.maxY, heading.frame.minY)
+        XCTAssertEqual(first.frame.minX, tip.frame.minX)
+        XCTAssertFalse(labels.contains { $0.stringValue.contains("防休眠") })
+        let buttons = recorder.subviews.compactMap { $0 as? NSButton }
+        XCTAssertEqual(buttons.map(\.title), ["恢复默认", "取消", "保存"])
+        XCTAssertEqual(Set(buttons.map { $0.frame.midY }).count, 1)
+        XCTAssertTrue(buttons.allSatisfy { $0.frame.maxY < tip.frame.minY })
+        XCTAssertLessThan(heading.frame.maxY, recorder.hint.frame.minY)
+        let cell = try XCTUnwrap(tip.cell)
+        let bounds = NSRect(x: 0, y: 0, width: tip.frame.width, height: 500)
+        XCTAssertGreaterThanOrEqual(tip.frame.height, cell.cellSize(forBounds: bounds).height)
+    }
+
+    @MainActor
+    func testRecorderRequiresValidKeysAndKeepsNamedKeyTogether() throws {
+        try prepareApp()
+        let recorder = ShortcutRecorder(current: .standard)
+        XCTAssertEqual(Shortcut.standard.keycaps, ["⌃", "⌥", "Q"])
+        XCTAssertFalse(recorder.save.isEnabled)
+        func key(_ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: 0, windowNumber: 0, context: nil, characters: "x",
+                charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 121))
+        }
+        recorder.capture(try key([.control, .option, .shift, .command]))
+        XCTAssertEqual(recorder.candidate?.keycaps, ["⌃", "⌥", "⇧", "⌘", "Page Down"])
+        XCTAssertTrue(recorder.save.isEnabled)
+        recorder.capture(try key([]))
+        XCTAssertNil(recorder.candidate)
+        XCTAssertFalse(recorder.save.isEnabled)
+    }
+
+    @MainActor
     func testBlackoutRowClicksEverywhereExceptHelp() throws {
         try prepareApp()
         let row = ScreenControlMenuView()
@@ -55,6 +96,28 @@ final class NativeMenuAndSetupTests: XCTestCase {
         row.update(isDark: false, shortcut: "⌃⌥Q", recording: false, enabled: false)
         try click(row.bounds.midX)
         XCTAssertEqual(toggles, 4)
+    }
+
+    @MainActor
+    func testPrivacyHelpDismissesWithoutClosingMenu() throws {
+        try prepareApp()
+        let menu = StatusMenuContent(stack: MenuPopoverStack())
+        let root = menu.column.view
+        let window = NSPanel(contentRect: root.bounds, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: false)
+        window.contentView = root
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        root.layoutSubtreeIfNeeded()
+        let help = try XCTUnwrap(descendants(root).compactMap { $0 as? MenuHelpButton }
+            .first { $0.helpText.contains("隐私保护") })
+        let previous = Set(NSApp.windows.filter(\.isVisible))
+        help.performClick(nil)
+        let panel = try XCTUnwrap(NSApp.windows.first { $0.isVisible && !previous.contains($0) && $0.ignoresMouseEvents })
+        XCTAssertTrue(window.isVisible)
+        menu.hideHelp()
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(window.isVisible)
     }
 
     @MainActor
@@ -163,7 +226,7 @@ final class NativeMenuAndSetupTests: XCTestCase {
             timestamp: 0, windowNumber: row.window!.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil))
         // Sweep across nested and direct siblings before their exit events arrive.
         let lock = menu.lock.rules.conditionRow
-        let about = try XCTUnwrap(visibleRow("关于 " + AppMetadata.name + "…"))
+        let about = try XCTUnwrap(visibleRow("关于"))
         func highlighted() -> [MenuChoiceRow] {
             [lock, row, about].filter { ($0.layer?.backgroundColor?.alpha ?? 0) > 0 }
         }
@@ -219,6 +282,26 @@ final class NativeMenuAndSetupTests: XCTestCase {
     }
 
     @MainActor
+    func testProtectedMenuHidesShortcutAndDisablesRecovery() throws {
+        try prepareApp()
+        let menu = StatusMenuContent(stack: MenuPopoverStack())
+        let config = WakeConfiguration(policy: .duration(seconds: 300, label: "5 分钟"))
+        let value = ProtectionState(configuration: config, enabled: false)
+        menu.updateModel(lock: value, sleep: value, blackoutReady: true, dark: true, guideComplete: true,
+                         loginEnabled: false, canManageLogin: true, privacyEnabled: true, phase: .monitoring)
+        menu.render(hotkey: nil)
+        XCTAssertFalse(menu.screen.helpText.contains("⌃⌥Q"))
+        XCTAssertFalse(menu.tree.items[0].isEnabled)
+        let privacy = try XCTUnwrap(menu.tree.items.first { $0.title.contains("隐私保护") })
+        XCTAssertEqual(privacy.title, "黑屏隐私保护")
+        XCTAssertEqual(privacy.state, .on)
+        XCTAssertFalse(privacy.isEnabled)
+        let labels = descendants(menu.column.view).compactMap { ($0 as? NSTextField)?.stringValue }
+        XCTAssertFalse(labels.contains("⌃⌥Q"))
+        XCTAssertTrue(labels.contains("请用快捷键恢复"))
+    }
+
+    @MainActor
     func testCompactMenuAlignmentAndToggleRouting() throws {
         try prepareApp()
         let menu = StatusMenuContent(stack: MenuPopoverStack())
@@ -232,11 +315,35 @@ final class NativeMenuAndSetupTests: XCTestCase {
         menu.sleep.render(remaining: 17700)
         let root = menu.column.view
         root.layoutSubtreeIfNeeded()
-        XCTAssertEqual(root.frame.size, NSSize(width: 288, height: 354))
+        XCTAssertEqual(root.frame.size, NSSize(width: 288, height: 382))
         XCTAssertEqual(menu.lock.detail, "开启后持续 30 分钟")
         XCTAssertEqual(menu.sleep.detail, "剩余 4 小时 55 分钟")
         let controls = descendants(root).compactMap { $0 as? MenuToggleSwitch }
-        XCTAssertEqual(controls.count, 3)
+        XCTAssertEqual(controls.count, 4)
+        let help = try XCTUnwrap(descendants(root).compactMap { $0 as? MenuHelpButton }
+            .first { $0.helpText.contains("隐私保护无法替代系统锁屏") })
+        XCTAssertTrue(help.helpText.contains("检测到非快捷键亮屏时"))
+        let row = try XCTUnwrap(help.superview as? WakeSwitchMenuView)
+        let privacySwitch = try XCTUnwrap(controls.first { $0.superview === row })
+        XCTAssertNil(privacySwitch.toolTip)
+        let title = try XCTUnwrap(row.subviews.compactMap { $0 as? NSTextField }.first)
+        let shortcut = try XCTUnwrap(descendants(root).compactMap { $0 as? NSTextField }
+            .first { $0.stringValue == "设置黑屏快捷键" })
+        XCTAssertEqual(title.font, shortcut.font)
+        XCTAssertEqual(title.textColor, shortcut.textColor)
+        XCTAssertEqual(title.convert(title.bounds, to: root).minX, shortcut.convert(shortcut.bounds, to: root).minX)
+        XCTAssertEqual(help.frame.midY, title.frame.midY, accuracy: 0.5)
+        XCTAssertGreaterThan(help.frame.minX, title.frame.maxX)
+        XCTAssertLessThan(help.frame.maxX, privacySwitch.track.minX)
+        let point = help.convert(NSPoint(x: help.bounds.midX, y: help.bounds.midY), to: row.superview)
+        XCTAssertTrue(row.hitTest(point) === help)
+        var privacyChanges: [Bool] = []
+        menu.onAction = { if case .privacy(let enabled) = $0 { privacyChanges.append(enabled) } }
+        help.performClick(nil)
+        XCTAssertTrue(privacyChanges.isEmpty)
+        privacySwitch.performClick(nil)
+        privacySwitch.performClick(nil)
+        XCTAssertEqual(privacyChanges, [true, false])
         for control in controls {
             XCTAssertEqual(control.track.size, NSSize(width: 28, height: 16))
             XCTAssertEqual(control.convert(control.track, to: root).maxX, 268)

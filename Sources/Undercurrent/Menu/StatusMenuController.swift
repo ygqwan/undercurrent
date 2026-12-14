@@ -10,6 +10,7 @@ import UndercurrentCore
     private lazy var menu = StatusMenuContent(stack: popovers)
     private let blackout: BlackoutController
     private let displays: DisplayManager
+    let privacy: PrivacyCoordinator
     private let wake: WakeController
     private let startup = LoginStartup()
     private lazy var preferences = SetupPreferencesController(session: wakeSession, login: startup)
@@ -44,6 +45,8 @@ import UndercurrentCore
     private struct RenderKey: Equatable {
         let sleep: ProtectionState
         let lock: ProtectionState
+        let privacyEnabled: Bool
+        let privacyPhase: BlackoutPrivacy.Phase
         let dark: Bool
         let startup: Bool
         let canManageStartup: Bool
@@ -67,6 +70,7 @@ import UndercurrentCore
         self.manager = wakeSession.manager
         self.blackout = blackout
         self.displays = displays
+        privacy = PrivacyCoordinator(displays)
         self.wake = wake
         self.onboarding = onboarding
         super.init()
@@ -83,7 +87,16 @@ import UndercurrentCore
             WakeConfigurationStore.saveLock(configuration)
             self?.refresh()
         }
-        blackout.onChange = { [weak self] in self?.refreshDisplays() }
+        privacy.invalidatePress = { [weak self] in self?.blackoutHotkey?.invalidatePress() }
+        privacy.onUnlock = { [weak self] in
+            guard let self else { return }
+            self.perform(showAlert: false) { try self.blackout.restore() }
+        }
+        privacy.changed = { [weak self] in self?.refreshDisplays() }
+        blackout.onChange = { [weak self] in
+            self?.privacy.synchronize()
+            self?.refreshDisplays()
+        }
         onboarding.onChange = { [weak self] in
             self?.needsStatusWrite = true
             self?.refresh()
@@ -97,6 +110,10 @@ import UndercurrentCore
 
     func startMonitoring() {
         ready = true
+        if displays.protectedBackup {
+            privacy.synchronize()
+            privacy.requestLock("上次受保护黑屏被中断")
+        }
         refreshDisplays()
     }
 
@@ -155,7 +172,7 @@ import UndercurrentCore
             guard let self else { return }
             self.headerTimer?.cancel()
             self.headerTimer = nil
-            self.menu.screen.hideHelp()
+            self.menu.hideHelp()
             self.statusItem.button?.needsDisplay = true
             self.writeStatus()
         }
@@ -165,11 +182,15 @@ import UndercurrentCore
         switch action {
         case .toggleDisplays: toggleDisplays()
         case .changeShortcut: configureBlackoutShortcut()
+        case .privacy(let enabled):
+            guard !blackout.isDark, onboarding.canEnterBlackout || !enabled else { return }
+            privacy.configure(enabled)
+            refreshNow(forceRender: true)
         case .openGuide: showSetupAssistant()
         case .toggleStartup: toggleStartup()
         case .checkUpdates: checkForUpdates()
         case .about: showAbout()
-        case .quit: NSApp.terminate(nil)
+        case .quit: if !privacy.state.active { NSApp.terminate(nil) }
         case .setEnabled(let kind, let enabled):
             perform { try session(for: kind).setEnabled(enabled) }
             refreshNow(forceRender: true)
@@ -197,7 +218,7 @@ import UndercurrentCore
 
     private func showApplicationPicker(from anchor: MenuChoiceRow, for kind: Protection) {
         let selectionKey = kind == .lock ? "selectedLockApplications" : AppPickerView.selectionKey
-        menu.screen.hideHelp()
+        menu.hideHelp()
         let width: CGFloat = 366
         popovers.showPicker(from: anchor, width: width) {
             let picker = AppPickerView(targets: session(for: kind).configuration.policy.applicationTargets, selectionKey: selectionKey,
@@ -312,7 +333,10 @@ import UndercurrentCore
                                        enabled: true, startedAt: request.resumeStartedAt,
                                        expiresAt: request.resumeExpiresAt, waiting: request.resumeWaiting == true)
             }
-            if let dark = request.resumeBlackout { try blackout.resume(dark) }
+            if let dark = request.resumeBlackout, !privacy.state.active {
+                try privacy.prepareBlackout(dark)
+                try blackout.resume(dark)
+            }
         }
     }
 
@@ -331,23 +355,38 @@ import UndercurrentCore
         perform { try lockSession.setEnabled(!allowed) }
     }
 
+    func shortcutReleased() {
+        if privacy.state.active {
+            let phase = privacy.state.phase
+            privacy.inspect()
+            guard privacy.state.phase == phase, privacy.state.acceptsShortcut else { return }
+            hideMenu()
+            perform(showAlert: false) { try blackout.restore() }
+        } else { toggleDisplays() }
+    }
+
     @objc func toggleDisplays() {
-        // A menu key equivalent and the global key-release event can arrive together.
-        guard Date().timeIntervalSince(lastToggle) > 0.35 else { return }
+        guard !privacy.state.active,
+              Date().timeIntervalSince(lastToggle) > 0.35 else { return }
         lastToggle = Date()
         hideMenu()
-        perform(showAlert: onboarding.canEnterBlackout || blackout.isDark) { try blackout.toggle() }
+        setBlackout(!blackout.isDark)
     }
 
-    @objc func restoreDisplays() {
-        perform { try blackout.restore() }
-    }
+    func restoreDisplays() { setBlackout(false) }
 
     func setBlackout(_ enabled: Bool) {
-        perform(showAlert: !enabled || onboarding.canEnterBlackout || blackout.isDark) { try blackout.setEnabled(enabled) }
+        guard !privacy.state.active else { return }
+        perform(showAlert: !enabled || onboarding.canEnterBlackout || blackout.isDark) {
+            try privacy.prepareBlackout(enabled)
+            try blackout.setEnabled(enabled)
+        }
     }
 
-    func restoreForLifecycle() { perform(showAlert: false) { try blackout.restore() } }
+    func restoreForLifecycle() {
+        guard !privacy.state.active else { return }
+        perform(showAlert: false) { try blackout.restore() }
+    }
 
     func cleanup(_ reason: SessionEndReason) {
         end(reason)
@@ -360,8 +399,11 @@ import UndercurrentCore
         refreshNow(forceRender: true)
     }
 
-    @objc private func configureBlackoutShortcut() { hideMenu(); blackoutHotkey?.configure() }
-
+    @objc private func configureBlackoutShortcut() {
+        guard !privacy.state.active else { return }
+        hideMenu()
+        blackoutHotkey?.configure()
+    }
 
     func checkConditions() {
         for session in [wakeSession, lockSession] where session.isEnabled {
@@ -409,7 +451,8 @@ import UndercurrentCore
     private func refreshNow(forceRender: Bool = false, opening: Bool = false) {
         refreshScheduled = false
         onboarding.updateShortcutAvailability(blackoutHotkey?.isRegistered == true && blackoutHotkey?.isRecording == false)
-        let key = RenderKey(sleep: ProtectionState(wakeSession), lock: ProtectionState(lockSession), dark: blackout.isDark,
+        let key = RenderKey(sleep: ProtectionState(wakeSession), lock: ProtectionState(lockSession),
+            privacyEnabled: privacy.enabled, privacyPhase: privacy.state.phase, dark: blackout.isDark,
             startup: startup.isEnabled, canManageStartup: startup.canManage, shortcut: blackoutHotkey?.shortcut,
             recording: blackoutHotkey?.isRecording ?? false, registered: blackoutHotkey?.isRegistered ?? false,
             blackoutReady: onboarding.canEnterBlackout, introComplete: onboarding.isCompleted)
@@ -431,7 +474,8 @@ import UndercurrentCore
         blackoutHotkey?.isEnabled = readyForBlackout || blackout.isDark
         menu.updateModel(lock: key.lock, sleep: key.sleep, blackoutReady: readyForBlackout,
                          dark: key.dark, guideComplete: key.introComplete, loginEnabled: key.startup,
-                         canManageLogin: key.canManageStartup, updateTitle: updateChecker.state.menuTitle)
+                         canManageLogin: key.canManageStartup, updateTitle: updateChecker.state.menuTitle,
+                         privacyEnabled: key.privacyEnabled, phase: key.privacyPhase)
         if lastModelKey?.sleep.enabled != key.sleep.enabled || lastModelKey?.lock.enabled != key.lock.enabled {
             refreshStatusIcon()
         }
@@ -466,7 +510,9 @@ import UndercurrentCore
             "blackoutReady": onboarding.canEnterBlackout, "blackoutConsentCompleted": onboarding.isCompleted,
             "blackoutPracticeCompleted": onboarding.practiceCompleted, "blackoutAcknowledged": onboarding.acknowledged,
             "blackoutGuideVisible": setupAssistant?.window?.isVisible == true,
-            "hotkey": blackoutHotkey?.shortcut.displayName ?? "", "hotkeyRegistered": blackoutHotkey?.isRegistered ?? false,
+            "blackoutPrivacy": privacy.enabled, "privacyPhase": privacy.state.phase.rawValue,
+            "privacyIncident": privacy.state.incident ?? "",
+            "hotkey": privacy.state.active ? "" : blackoutHotkey?.shortcut.displayName ?? "", "hotkeyRegistered": blackoutHotkey?.isRegistered ?? false,
             "hotkeyError": blackoutHotkey?.errorMessage ?? "",
             "error": errorMessage, "updatedAt": dateFormatter.string(from: Date())
         ]

@@ -3,6 +3,14 @@ import Carbon
 
 /// The pre-existing blackout shortcut; wake sessions have no keyboard shortcuts.
 final class BlackoutHotkey {
+    private var registration: UInt32 = 0
+    private var pressed = false
+    private var validAfter = GetCurrentEventTime()
+    func invalidatePress() {
+        pressed = false
+        validAfter = GetCurrentEventTime()
+    }
+
     private var reference: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private let onToggle: () -> Void
@@ -16,16 +24,26 @@ final class BlackoutHotkey {
 
     init(onToggle: @escaping () -> Void) {
         self.onToggle = onToggle
-        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))
-        let result = InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-            guard let context else { return OSStatus(eventNotHandledErr) }
+        var types = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
+        let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            guard let context, let event else { return OSStatus(eventNotHandledErr) }
             let hotkey = Unmanaged<BlackoutHotkey>.fromOpaque(context).takeUnretainedValue()
-            if !hotkey.isRecording {
+            var key = EventHotKeyID()
+            guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
+                key.signature == 0x44544F47, key.id == hotkey.registration else { return OSStatus(eventNotHandledErr) }
+            guard !hotkey.isRecording, GetEventTime(event) > hotkey.validAfter else { return noErr }
+            if GetEventKind(event) == UInt32(kEventHotKeyPressed) {
+                hotkey.pressed = true
+            } else if hotkey.pressed {
+                hotkey.pressed = false
                 if let practice = hotkey.onPractice { practice() }
                 else if hotkey.isEnabled { hotkey.onToggle() }
             }
             return noErr
-        }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        }, 2, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)
         do {
             guard result == noErr else { throw AppFailure.message("黑屏快捷键监听失败：\(result)") }
             try register(shortcut)
@@ -47,11 +65,13 @@ final class BlackoutHotkey {
         if candidate == shortcut && reference != nil { return }
         var replacement: EventHotKeyRef?
         let result = RegisterEventHotKey(candidate.keyCode, candidate.modifiers,
-            EventHotKeyID(signature: 0x44544F47, id: 1), GetApplicationEventTarget(), 0, &replacement)
+            EventHotKeyID(signature: 0x44544F47, id: registration &+ 1), GetApplicationEventTarget(), 0, &replacement)
         guard result == noErr, let replacement else {
             throw AppFailure.message("快捷键 \(candidate.displayName) 注册失败（\(result)），可能已被占用。")
         }
         if let reference { UnregisterEventHotKey(reference) }
+        registration &+= 1
+        invalidatePress()
         reference = replacement
         shortcut = candidate
         errorMessage = ""
@@ -59,21 +79,20 @@ final class BlackoutHotkey {
 
     func configure() {
         guard !isRecording else { return }
-        let alert = NSAlert()
-        alert.messageText = "设置黑屏快捷键"
-        alert.informativeText = "只控制黑屏／恢复所有屏幕，不影响防休眠会话。\n必须再次使用快捷键 " + shortcut.displayName + " 才能恢复屏幕显示。"
-        alert.addButton(withTitle: "保存")
-        alert.addButton(withTitle: "取消")
-        alert.addButton(withTitle: "恢复默认")
-        alert.buttons[0].isEnabled = false
-        for button in alert.buttons { button.keyEquivalent = "" }
         let recorder = ShortcutRecorder(current: shortcut)
-        alert.accessoryView = recorder
+        let panel = NSPanel(contentRect: recorder.bounds, styleMask: [.titled, .fullSizeContentView],
+                            backing: .buffered, defer: false)
+        panel.title = "设置黑屏快捷键"
+        panel.titleVisibility = .hidden
+        panel.titlebarAppearsTransparent = true
+        panel.isMovableByWindowBackground = true
+        panel.contentView = recorder
+        panel.center()
         isRecording = true
         if let reference { UnregisterEventHotKey(reference); self.reference = nil }
         onChange?()
         let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window === alert.window else { return event }
+            guard event.window === panel else { return event }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
             if modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape) {
                 NSApplication.shared.stopModal(withCode: .alertSecondButtonReturn)
@@ -81,15 +100,12 @@ final class BlackoutHotkey {
                 if recorder.candidate != nil { NSApplication.shared.stopModal(withCode: .alertFirstButtonReturn) }
             } else {
                 recorder.capture(event)
-                alert.buttons[0].isEnabled = recorder.candidate != nil
-                if let candidate = recorder.candidate {
-                    alert.informativeText = "保存后，必须再次使用快捷键 " + candidate.displayName + " 才能恢复屏幕显示。"
-                }
             }
             return nil
         }
         NSApplication.shared.activate(ignoringOtherApps: true)
-        let response = alert.runModal()
+        let response = NSApp.runModal(for: panel)
+        panel.orderOut(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
         isRecording = false
         do { try register(shortcut) } catch { errorMessage = error.localizedDescription; appLog(errorMessage) }

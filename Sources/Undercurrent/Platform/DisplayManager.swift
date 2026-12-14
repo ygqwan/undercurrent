@@ -9,6 +9,7 @@ struct Gamma: Codable {
     let red: [Float]
     let green: [Float]
     let blue: [Float]
+    var mirrorSource: CGDirectDisplayID? = nil
 
     static func uuidFor(_ id: CGDirectDisplayID) -> String {
         guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return "" }
@@ -26,7 +27,8 @@ struct Gamma: Codable {
             throw AppFailure.message("读取显示器 \(id) 失败：\(result.rawValue)")
         }
         return Gamma(id: id, uuid: uuidFor(id), red: Array(red.prefix(Int(count))),
-                     green: Array(green.prefix(Int(count))), blue: Array(blue.prefix(Int(count))))
+                     green: Array(green.prefix(Int(count))), blue: Array(blue.prefix(Int(count))),
+                     mirrorSource: CGDisplayMirrorsDisplay(id))
     }
 
     var peak: Float { max(red.max() ?? 0, green.max() ?? 0, blue.max() ?? 0) }
@@ -49,8 +51,12 @@ struct Gamma: Codable {
 }
 
 final class DisplayManager: DisplayControlling {
+    struct ProtectedBackup: Codable { let displays: [Gamma] }
+    var protectNextBlackout = false
+    private(set) var protectedBackup = false
     private var saved: [Gamma] = []
     private let backupURL: URL
+    private var deferredURL: URL { backupURL.appendingPathExtension("deferred") }
     var isDark: Bool { !saved.isEmpty }
 
     init(backupURL: URL = AppPaths.gammaBackup) { self.backupURL = backupURL }
@@ -70,7 +76,13 @@ final class DisplayManager: DisplayControlling {
 
     func recoverIfNeeded() throws {
         guard FileManager.default.fileExists(atPath: backupURL.path) else { return }
-        saved = try JSONDecoder().decode([Gamma].self, from: Data(contentsOf: backupURL))
+        let data = try Data(contentsOf: backupURL)
+        if let backup = try? JSONDecoder().decode(ProtectedBackup.self, from: data) {
+            saved = backup.displays
+            protectedBackup = true
+            return
+        }
+        saved = try JSONDecoder().decode([Gamma].self, from: data)
         try restore()
     }
 
@@ -80,11 +92,21 @@ final class DisplayManager: DisplayControlling {
         guard !snapshots.isEmpty, snapshots.allSatisfy({ $0.peak > 0 && !$0.uuid.isEmpty }) else {
             throw AppFailure.message("没有可用的显示器亮度基线。")
         }
-        try JSONEncoder().encode(snapshots).write(to: backupURL, options: .atomic)
+        if protectNextBlackout, Set(snapshots.map(\.uuid)).count != snapshots.count {
+            throw AppFailure.message("无法唯一识别所有显示器，请检查镜像设置。")
+        }
+        let data = protectNextBlackout
+            ? try JSONEncoder().encode(ProtectedBackup(displays: snapshots))
+            : try JSONEncoder().encode(snapshots)
+        try data.write(to: backupURL, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backupURL.path)
+        protectedBackup = protectNextBlackout
         saved = snapshots
         do {
             for gamma in saved { try gamma.apply(black: true) }
+            if protectedBackup, try !blackoutIntact() {
+                throw AppFailure.message("无法确认所有显示器的 Gamma 已归零。")
+            }
             appLog("BLACK: \(saved.count) displays")
         } catch {
             do { try restore() } catch { appLog("Blackout rollback failed: \(error)") }
@@ -94,6 +116,10 @@ final class DisplayManager: DisplayControlling {
 
     func restore() throws {
         guard isDark else { return }
+        if protectedBackup {
+            try restoreProtected()
+            return
+        }
         var failures: [String] = []
         for gamma in saved {
             do { try gamma.apply(black: false) }
@@ -114,6 +140,76 @@ final class DisplayManager: DisplayControlling {
         saved = []
         try? FileManager.default.removeItem(at: backupURL)
         appLog("RESTORED: display gamma")
+    }
+
+    func blackoutIntact() throws -> Bool {
+        guard isDark, try !topologyChanged() else { return false }
+        return try saved.allSatisfy {
+            let current = try Gamma.read($0.id)
+            return current.uuid == $0.uuid && current.mirrorSource == $0.mirrorSource && current.peak == 0
+        }
+    }
+
+    // Never reset ColorSync globally or overwrite a new nonzero profile.
+    private func restoreProtected() throws {
+        let ids = try Self.enabledDisplays()
+        let offline = saved.filter { gamma in !ids.contains { Gamma.uuidFor($0) == gamma.uuid } }
+        if !offline.isEmpty {
+            var deferred = try readDeferred()
+            deferred.removeAll { old in offline.contains { $0.uuid == old.uuid } }
+            try writeDeferred(deferred + offline)
+        }
+        let pending = restoreMatching(saved.filter { gamma in !offline.contains { $0.uuid == gamma.uuid } }, ids: ids)
+        if !pending.isEmpty {
+            try JSONEncoder().encode(ProtectedBackup(displays: pending)).write(to: backupURL, options: .atomic)
+            saved = pending
+            throw AppFailure.message("部分显示器尚未恢复，请检查显示设置后再按黑屏快捷键。")
+        }
+        try FileManager.default.removeItem(at: backupURL)
+        saved = []
+        protectedBackup = false
+    }
+
+    // An authorized restore can finish for connected monitors while a detached
+    // monitor retains its own baseline. Never apply these during a new blackout.
+    func retryDeferred() throws {
+        guard !isDark else { return }
+        let deferred = try readDeferred()
+        guard !deferred.isEmpty else { return }
+        let pending = restoreMatching(deferred, ids: try Self.enabledDisplays())
+        if pending.count != deferred.count { try writeDeferred(pending) }
+    }
+
+    private func readDeferred() throws -> [Gamma] {
+        guard FileManager.default.fileExists(atPath: deferredURL.path) else { return [] }
+        return try JSONDecoder().decode([Gamma].self, from: Data(contentsOf: deferredURL))
+    }
+
+    private func writeDeferred(_ values: [Gamma]) throws {
+        if values.isEmpty { try FileManager.default.removeItem(at: deferredURL) }
+        else { try JSONEncoder().encode(values).write(to: deferredURL, options: .atomic) }
+    }
+
+    private func restoreMatching(_ values: [Gamma], ids: [CGDirectDisplayID]) -> [Gamma] {
+        var pending: [Gamma] = []
+        for gamma in values {
+            let matches = ids.filter { Gamma.uuidFor($0) == gamma.uuid }
+            guard matches.count == 1, let id = matches.first else {
+                pending.append(gamma)
+                continue
+            }
+            do {
+                let current = try Gamma.read(id)
+                if current.peak > 0 { continue }
+                guard current.red.count == gamma.red.count else {
+                    pending.append(gamma)
+                    continue
+                }
+                try gamma.apply(black: false)
+                if try Gamma.read(id).peak == 0 { pending.append(gamma) }
+            } catch { pending.append(gamma) }
+        }
+        return pending
     }
 
     func topologyChanged() throws -> Bool {

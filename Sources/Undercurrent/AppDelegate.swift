@@ -16,7 +16,7 @@ import Darwin
                                                   canEnterBlackout: { [weak self] in self?.onboarding.canEnterBlackout ?? false })
     private lazy var wakeSession = WakeSessionController(manager: manager, configuration: WakeConfigurationStore.load())
     private lazy var menu = StatusMenuController(wakeSession: wakeSession, lockSession: lockSession, blackout: blackout, displays: displays, wake: wake, onboarding: onboarding)
-    private lazy var blackoutHotkey = BlackoutHotkey(onToggle: { [weak self] in self?.menu.toggleDisplays() })
+    private lazy var blackoutHotkey = BlackoutHotkey(onToggle: { [weak self] in self?.menu.shortcutReleased() })
     private var signals: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -34,11 +34,14 @@ import Darwin
                 defaults: .standard, legacyDomain: "local.bytd.DisplayToggle", newDomain: AppPaths.bundleID)
             if !migration.alreadyComplete { appLog("Migrated \(migration.files) files and \(migration.preferences) preferences") }
             try displays.recoverIfNeeded()
+            try displays.retryDeferred()
         } catch { menu.reportStartupError(error) }
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(receiveCommand),
             name: .init(AppPaths.bundleID + ".command"), object: nil)
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(systemWoke), name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(sessionChanged), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         workspace.addObserver(self, selector: #selector(displaysWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         workspace.addObserver(self, selector: #selector(applicationsChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
         workspace.addObserver(self, selector: #selector(applicationsChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
@@ -64,15 +67,33 @@ import Darwin
     }
 
     @objc private func screensChanged() {
+        if menu.privacy.state.active {
+            blackoutHotkey.invalidatePress()
+            menu.privacy.inspect()
+            menu.refreshDisplays()
+            return
+        }
         do {
+            try displays.retryDeferred()
             if try displays.topologyChanged() { menu.restoreForLifecycle() }
             menu.refreshDisplays()
         } catch { menu.reportStartupError(error); menu.restoreForLifecycle() }
     }
 
-    @objc private func willSleep() { menu.cleanup(.systemSleep) }
+    @objc private func willSleep() {
+        if menu.privacy.state.active { menu.privacy.sleeping() }
+        else { menu.cleanup(.systemSleep) }
+    }
+
+    @objc private func systemWoke() {
+        menu.privacy.requestLock("系统唤醒")
+        menu.checkConditions()
+    }
+
+    @objc private func sessionChanged() { menu.privacy.requestLock("会话切换") }
 
     @objc private func displaysWoke() {
+        if menu.privacy.state.active { menu.privacy.requestLock("显示器唤醒"); return }
         do { try displays.reapplyBlackout(); menu.refreshDisplays() }
         catch { menu.reportStartupError(error) }
     }

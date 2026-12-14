@@ -2,6 +2,12 @@ import AppKit
 import UndercurrentCore
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments == ["--check-system-lock"] {
+    exit(NativeScreenLock.function == nil ? 1 : 0)
+}
+if arguments == ["--request-system-lock"] {
+    exit(NativeScreenLock.invoke(NativeScreenLock.function) ? 0 : 1)
+}
 if arguments == ["--probe"] {
     do {
         for id in try DisplayManager.enabledDisplays() {

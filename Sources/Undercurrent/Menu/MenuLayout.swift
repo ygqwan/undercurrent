@@ -1,6 +1,7 @@
 import AppKit
 
 enum MenuLayout {
+    static let detailFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
     static let rootWidth: CGFloat = 288
     static let primaryTextX: CGFloat = 44
     static let wakeControlTrailingInset: CGFloat = 14

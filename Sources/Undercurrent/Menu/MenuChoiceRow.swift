@@ -50,7 +50,7 @@ final class MenuChoiceRow: NSView, MenuHoverRow {
             checkmark.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             checkmark.symbolConfiguration = .init(pointSize: 14, weight: .regular)
         case .detail:
-            self.title.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+            self.title.font = MenuLayout.detailFont
             disclosure.image = NSImage(systemSymbolName: showsDisclosure ? "chevron.down" : "chevron.right", accessibilityDescription: nil)
             disclosure.symbolConfiguration = .init(pointSize: 9, weight: .semibold)
             disclosure.isHidden = false

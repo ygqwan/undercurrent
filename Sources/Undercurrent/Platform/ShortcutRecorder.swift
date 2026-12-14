@@ -25,14 +25,16 @@ struct Shortcut: Codable, Equatable {
         return flags
     }
 
-    var displayName: String {
-        var text = ""
-        if modifiers & UInt32(controlKey) != 0 { text += "⌃" }
-        if modifiers & UInt32(optionKey) != 0 { text += "⌥" }
-        if modifiers & UInt32(shiftKey) != 0 { text += "⇧" }
-        if modifiers & UInt32(cmdKey) != 0 { text += "⌘" }
-        return text + keyName
+    var keycaps: [String] {
+        var keys: [String] = []
+        if modifiers & UInt32(controlKey) != 0 { keys.append("⌃") }
+        if modifiers & UInt32(optionKey) != 0 { keys.append("⌥") }
+        if modifiers & UInt32(shiftKey) != 0 { keys.append("⇧") }
+        if modifiers & UInt32(cmdKey) != 0 { keys.append("⌘") }
+        return keys + [keyName]
     }
+
+    var displayName: String { keycaps.joined() }
 
     var readableName: String {
         var names: [String] = []
@@ -75,38 +77,3 @@ struct Shortcut: Codable, Equatable {
         return shortcut.isValid ? shortcut : nil
     }
 }
-
-final class ShortcutRecorder: NSView {
-    var candidate: Shortcut?
-    let preview = NSTextField(labelWithString: "请直接按下新的组合键")
-    let hint = NSTextField(labelWithString: "至少包含 ⌘、⌃、⌥ 其中一个修饰键")
-
-    init(current: Shortcut) {
-        super.init(frame: NSRect(x: 0, y: 0, width: 340, height: 86))
-        preview.stringValue = "当前：" + current.displayName
-        preview.font = .systemFont(ofSize: 20, weight: .medium)
-        preview.alignment = .center
-        preview.frame = NSRect(x: 0, y: 42, width: 340, height: 32)
-        hint.textColor = .secondaryLabelColor
-        hint.alignment = .center
-        hint.frame = NSRect(x: 0, y: 8, width: 340, height: 24)
-        addSubview(preview)
-        addSubview(hint)
-        setAccessibilityElement(true)
-        setAccessibilityLabel("快捷键录制区域")
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func capture(_ event: NSEvent) {
-        guard !event.isARepeat else { return }
-        candidate = Shortcut.capture(event)
-        if let candidate {
-            preview.stringValue = candidate.displayName
-            hint.stringValue = "已捕获，点击“保存”生效"
-        } else {
-            hint.stringValue = "请按组合键，至少包含 ⌘、⌃、⌥ 中的一个"
-        }
-    }
-}
-

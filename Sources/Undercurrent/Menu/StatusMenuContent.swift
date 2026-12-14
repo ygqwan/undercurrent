@@ -4,6 +4,7 @@ import UndercurrentCore
 enum Protection: CaseIterable { case lock, sleep }
 
 enum StatusMenuAction {
+    case privacy(Bool)
     case toggleDisplays, changeShortcut, openGuide, toggleStartup, checkUpdates, about, quit
     case setEnabled(Protection, Bool), configure(Protection, WakeConfiguration)
     case customDuration(Protection, DurationUnit), chooseApps(Protection, MenuChoiceRow)
@@ -89,10 +90,16 @@ final class StatusMenuContent {
     let sleep: ProtectionRows
     let screen = ScreenControlMenuView()
     let tree = NSMenu()
+    private let privacy = NSMenuItem(title: "黑屏隐私保护", action: nil, keyEquivalent: "")
+    private let privacyRow = WakeSwitchMenuView(
+        "黑屏隐私保护", style: .detail,
+        help: "• 黑屏期间仅允许使用快捷键恢复亮屏。\n• 检测到非快捷键亮屏时，自动尝试锁定 Mac。\n• 隐私保护无法替代系统锁屏。")
+    private let shortcut = MenuChoiceRow(title: "设置黑屏快捷键", leading: MenuLayout.primaryTextX, style: .detail)
+    private var phase = BlackoutPrivacy.Phase.idle
     private let guide = NSMenuItem(title: "新人引导…", action: nil, keyEquivalent: "")
     private let blackout = NSMenuItem(title: "关闭所有屏幕", action: nil, keyEquivalent: "")
     private let launch = NSMenuItem(title: "开机自启动", action: nil, keyEquivalent: "")
-    private let login = WakeSwitchMenuView("开机自启动", symbol: "arrow.up.forward.app", feature: false)
+    private let login = WakeSwitchMenuView("开机自启动", symbol: "arrow.up.forward.app", style: .action)
     private let updates = NSMenuItem(title: "检查更新…", action: nil, keyEquivalent: "")
     private let updateRow = MenuChoiceRow(title: "检查更新…", leading: MenuLayout.primaryTextX,
                                          style: .action("arrow.triangle.2.circlepath"))
@@ -106,9 +113,10 @@ final class StatusMenuContent {
         tree.autoenablesItems = false
         add(blackout, screen, 36)
         screen.onToggle = { [weak self] in self?.onAction?(.toggleDisplays) }
-        let shortcut = MenuChoiceRow(title: "设置黑屏快捷键", leading: MenuLayout.primaryTextX, style: .detail)
         shortcut.onSelect = { [weak self] in self?.onAction?(.changeShortcut) }
-        add(NSMenuItem(title: "设置黑屏快捷键…", action: nil, keyEquivalent: ""), shortcut, 24)
+        add(NSMenuItem(title: "设置黑屏快捷键…", action: nil, keyEquivalent: ""), shortcut, 26)
+        add(privacy, privacyRow, 26)
+        privacyRow.onToggle = { [weak self] in self?.onAction?(.privacy($0)) }
         let guideRow = MenuChoiceRow(title: guide.title, leading: MenuLayout.primaryTextX, style: .action("book"))
         guideRow.onSelect = { [weak self] in self?.onAction?(.openGuide) }
         add(guide, guideRow, 32)
@@ -127,9 +135,9 @@ final class StatusMenuContent {
         login.onToggle = { [weak self] _ in self?.onAction?(.toggleStartup) }
         updateRow.onSelect = { [weak self] in self?.onAction?(.checkUpdates) }
         add(updates, updateRow, 32)
-        addAction("关于 " + AppMetadata.name + "…", "info.circle", .about)
+        addAction("关于", "info.circle", .about)
         addDivider()
-        addAction("退出 undercurrent", "power", .quit)
+        addAction("退出", "power", .quit)
     }
 
     private func add(_ item: NSMenuItem, _ view: NSView, _ height: CGFloat) {
@@ -148,15 +156,24 @@ final class StatusMenuContent {
     }
 
     func updateModel(lock: ProtectionState, sleep: ProtectionState, blackoutReady: Bool,
-                     dark: Bool, guideComplete: Bool, loginEnabled: Bool, canManageLogin: Bool, updateTitle: String = "检查更新…") {
+                     dark: Bool, guideComplete: Bool, loginEnabled: Bool, canManageLogin: Bool, updateTitle: String = "检查更新…",
+                     privacyEnabled: Bool = false, phase: BlackoutPrivacy.Phase = .idle) {
         self.lock.update(lock)
         self.sleep.update(sleep)
-        blackout.isEnabled = blackoutReady || dark
+        self.phase = phase
+        privacy.state = privacyEnabled ? .on : .off
+        privacy.isEnabled = !dark && (blackoutReady || privacyEnabled)
+        blackout.isEnabled = (blackoutReady || dark) && phase == .idle
         blackout.state = dark ? .on : .off
         guide.isHidden = guideComplete
         launch.state = loginEnabled ? .on : .off
         launch.isEnabled = canManageLogin
         updateDownloadTitle(updateTitle)
+    }
+
+    @MainActor func hideHelp() {
+        screen.hideHelp()
+        privacyRow.clearHover()
     }
 
     func updateDownloadTitle(_ title: String) {
@@ -167,7 +184,18 @@ final class StatusMenuContent {
 
     func render(hotkey: BlackoutHotkey?) {
         login.update(enabled: launch.state == .on, editable: launch.isEnabled)
-        screen.update(isDark: blackout.state == .on, shortcut: hotkey?.shortcut.displayName ?? "⌃⌥Q",
+        privacyRow.update(enabled: privacy.state == .on, editable: privacy.isEnabled)
+        let title: String
+        switch phase {
+        case .idle: title = "设置黑屏快捷键"
+        case .monitoring, .sleeping: title = "请用快捷键恢复"
+        case .lockPending: title = "正在请求系统锁屏…"
+        case .locked: title = "等待系统解锁"
+        case .lockFailed: title = "锁屏失败，请按 ⌃⌘Q 锁屏"
+        case .lockUnconfirmed: title = "已解锁？请按黑屏快捷键恢复"
+        }
+        shortcut.update(title: title, selected: false, enabled: phase == .idle)
+        screen.update(isDark: blackout.state == .on, shortcut: phase == .idle ? hotkey?.shortcut.displayName ?? "⌃⌥Q" : "",
                       recording: hotkey?.isRecording ?? false, enabled: blackout.isEnabled)
         column.updateVisibility()
     }
