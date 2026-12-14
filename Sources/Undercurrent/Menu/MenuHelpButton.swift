@@ -16,10 +16,10 @@ final class MenuHelpButton: NSButton {
         }
     }
 
-    init(symbol: String, label: String, size: CGFloat) {
+    init(symbol: String, label: String, size: CGFloat, weight: NSFont.Weight = .medium) {
         super.init(frame: .zero)
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        symbolConfiguration = .init(pointSize: size, weight: .medium)
+        symbolConfiguration = .init(pointSize: size, weight: weight)
         setAccessibilityLabel(label)
         isBordered = false
         imagePosition = .imageOnly

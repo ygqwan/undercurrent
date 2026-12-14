@@ -20,7 +20,7 @@ final class WakeSwitchMenuView: NSView, MenuHoverRow {
         title.setAccessibilityElement(false)
         icon.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         icon.isHidden = symbol == nil
-        icon.symbolConfiguration = .init(pointSize: feature ? 17 : 14, weight: feature ? .medium : .regular)
+        icon.symbolConfiguration = .init(pointSize: 14, weight: .regular)
         icon.setAccessibilityElement(false)
         toggle.target = self
         toggle.action = #selector(changed)

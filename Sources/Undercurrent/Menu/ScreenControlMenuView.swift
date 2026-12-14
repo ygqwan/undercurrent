@@ -6,7 +6,7 @@ final class ScreenControlMenuView: NSView, MenuHoverRow {
     var onToggle: (() -> Void)?
     private let rowButton = NSButton(title: "关闭所有屏幕", target: nil, action: nil)
     private let titleLabel = NSTextField(labelWithString: "关闭所有屏幕")
-    private let helpButton = MenuHelpButton(symbol: "display", label: "关闭和恢复屏幕的说明", size: 15)
+    private let helpButton = MenuHelpButton(symbol: "display", label: "关闭和恢复屏幕的说明", size: 13, weight: .regular)
     private let shortcutLabel = NSTextField(labelWithString: "")
     private var shortcut = "⌃⌥Q"
     private var hovered = false
