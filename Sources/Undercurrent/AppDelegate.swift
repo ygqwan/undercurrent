@@ -82,12 +82,12 @@ import Darwin
 
     @objc private func willSleep() {
         if menu.privacy.state.active { menu.privacy.sleeping() }
-        else { menu.cleanup(.systemSleep) }
+        else { menu.restoreForLifecycle() }
     }
 
     @objc private func systemWoke() {
         menu.privacy.requestLock("系统唤醒")
-        menu.checkConditions()
+        menu.systemWoke()
     }
 
     @objc private func sessionChanged() { menu.privacy.requestLock("会话切换") }
@@ -133,7 +133,7 @@ import Darwin
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        menu.cleanup(.applicationExit)
+        menu.cleanupForExit()
         UsageStore.flush()
         menu.writeStatus()
         menu.flushWrites()

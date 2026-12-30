@@ -21,6 +21,47 @@ final class WakeSessionControllerTests: XCTestCase {
         .init(policy: .duration(seconds: choice.seconds, label: choice.label), durationChoice: choice)
     }
 
+    func testWakePreservesIndefiniteSessionAndDoesNotReviveManualStop() throws {
+        try controller.setEnabled(true)
+        let start = manager.active?.startedAt
+        for _ in 0..<2 {
+            clock.advance(86400)
+            wake.release() // Simulate a lost system assertion.
+            try controller.checkConditions(afterWake: true)
+            XCTAssertTrue(controller.isEnabled)
+            XCTAssertTrue(wake.isActive)
+            XCTAssertEqual(manager.active?.startedAt, start)
+        }
+        try controller.setEnabled(false)
+        try controller.checkConditions(afterWake: true)
+        XCTAssertFalse(wake.isActive)
+        XCTAssertFalse(controller.isEnabled)
+    }
+
+    func testWakeCountsSleepAgainstOriginalDeadlineBeforeRenewing() throws {
+        try controller.start(twoHours)
+        let expiration = manager.active?.expiresAt
+        clock.advance(7100)
+        try controller.checkConditions(afterWake: true)
+        XCTAssertEqual(manager.remaining, 100)
+        XCTAssertEqual(manager.active?.expiresAt, expiration)
+        clock.advance(101)
+        wake.shouldFail = true
+        try controller.checkConditions(afterWake: true)
+        XCTAssertEqual(manager.lastEndReason, .expired)
+        XCTAssertFalse(wake.isActive)
+    }
+
+    func testWakeDoesNotRenewWhenSelectedAppQuit() throws {
+        running = ["sample"]
+        try controller.start(.init(policy: .application(bundleID: "sample", name: "Sample")))
+        running = []
+        wake.shouldFail = true
+        try controller.checkConditions(afterWake: true)
+        XCTAssertEqual(manager.lastEndReason, .applicationQuit)
+        XCTAssertFalse(wake.isActive)
+    }
+
     func testGuideDefaultsTakeEffectOnlyAtNextEnable() throws {
         try controller.setDefaultConfiguration(twoHours)
         XCTAssertNil(manager.active)

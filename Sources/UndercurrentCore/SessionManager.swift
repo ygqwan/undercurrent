@@ -4,6 +4,11 @@ public protocol WakeControlling: AnyObject {
     var isActive: Bool { get }
     func acquire() throws
     func release()
+    func renew() throws
+}
+
+public extension WakeControlling {
+    func renew() throws { try acquire() }
 }
 
 /// Owns one wake session. It has no display dependency and never changes blackout state.
@@ -105,6 +110,10 @@ public final class SessionManager {
         } else if session.policy.kind == "application", runningApplications.isEmpty {
             end(.applicationQuit)
         }
+    }
+
+    func renewIfActive() throws {
+        if active != nil { try wake.renew() }
     }
 
     public func checkpointUsage() {

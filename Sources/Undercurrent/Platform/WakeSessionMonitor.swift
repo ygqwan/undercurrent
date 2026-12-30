@@ -55,6 +55,11 @@ final class WakeSessionMonitor {
         return true
     }
 
+    // DispatchTime pauses in sleep, while the session's ContinuousClock keeps advancing.
+    func rescheduleDeadlineAfterWake() {
+        scheduleDeadline(for: monitoringKey)
+    }
+
     private func scheduleDeadline(for key: [MonitoringKey]) {
         deadlineTimer?.cancel()
         guard let remaining = [manager.remaining, lock.manager.remaining].compactMap({ $0 }).min() else { deadlineTimer = nil; return }

@@ -369,6 +369,38 @@ final class NativeMenuAndSetupTests: XCTestCase {
         XCTAssertTrue(menu.sleep.control.renderedEnabled)
     }
 
+    func testWakeReplacesBothAssertionsIndependentlyAndKeepsOldOnFailure() throws {
+        final class Service: WakeAssertionService {
+            var active: [UInt32: WakeAssertionKind] = [:]
+            var next: UInt32 = 0
+            var failSystem = false
+            func acquire(_ kind: WakeAssertionKind) throws -> UInt32 {
+                if failSystem && kind == .systemIdleSleep { throw SessionError.configurationDisabled }
+                next += 1
+                active[next] = kind
+                return next
+            }
+            func release(_ id: UInt32) { active[id] = nil }
+        }
+        let service = Service()
+        func session(_ kind: WakeAssertionKind) -> WakeSessionController {
+            WakeSessionController(manager: SessionManager(
+                wake: WakeController(kind, service: service), applicationIsRunning: { _ in false }))
+        }
+        let sleep = session(.systemIdleSleep)
+        let lock = session(.displayIdleSleep)
+        try sleep.setEnabled(true)
+        try lock.setEnabled(true)
+        try sleep.checkConditions(afterWake: true)
+        try lock.checkConditions(afterWake: true)
+        XCTAssertEqual(service.active, [3: .systemIdleSleep, 4: .displayIdleSleep])
+        service.failSystem = true
+        XCTAssertThrowsError(try sleep.checkConditions(afterWake: true))
+        try lock.checkConditions(afterWake: true)
+        XCTAssertEqual(service.active, [3: .systemIdleSleep, 5: .displayIdleSleep])
+        XCTAssertTrue(sleep.isEnabled && lock.isEnabled)
+    }
+
     func testIndependentProtectionAssertions() throws {
         final class Service: WakeAssertionService {
             var active = Set<UInt32>()

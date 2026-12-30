@@ -30,6 +30,13 @@ final class WakeController: WakeControlling {
         if identifier == nil { identifier = try service.acquire(kind) }
     }
 
+    func renew() throws {
+        // Keep the previous assertion if macOS refuses the replacement.
+        let previous = identifier
+        identifier = try service.acquire(kind)
+        if let previous, previous != identifier { service.release(previous) }
+    }
+
     func release() {
         guard let identifier else { return }
         service.release(identifier)

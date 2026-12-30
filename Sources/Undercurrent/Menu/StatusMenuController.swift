@@ -388,9 +388,9 @@ import UndercurrentCore
         perform(showAlert: false) { try blackout.restore() }
     }
 
-    func cleanup(_ reason: SessionEndReason) {
-        end(reason)
-        lockSession.manager.end(reason)
+    func cleanupForExit() {
+        end(.applicationExit)
+        lockSession.manager.end(.applicationExit)
         restoreForLifecycle()
     }
 
@@ -405,9 +405,14 @@ import UndercurrentCore
         blackoutHotkey?.configure()
     }
 
-    func checkConditions() {
+    func systemWoke() {
+        checkConditions(afterWake: true)
+        monitor.rescheduleDeadlineAfterWake()
+    }
+
+    func checkConditions(afterWake: Bool = false) {
         for session in [wakeSession, lockSession] where session.isEnabled {
-            do { try session.checkConditions() }
+            do { try session.checkConditions(afterWake: afterWake) }
             catch { errorMessage = error.localizedDescription; appLog("ERROR: \(errorMessage)") }
         }
         refresh()

@@ -90,9 +90,11 @@ public final class WakeSessionController {
         onStateChanged?()
     }
 
-    public func checkConditions() throws {
-        if manager.active != nil { manager.checkConditions() }
-        else if isWaitingForApplication, !manager.runningApplications(for: configuration.policy).isEmpty {
+    public func checkConditions(afterWake: Bool = false) throws {
+        if manager.active != nil {
+            manager.checkConditions()
+            if afterWake { try manager.renewIfActive() }
+        } else if isWaitingForApplication, !manager.runningApplications(for: configuration.policy).isEmpty {
             do { try manager.start(configuration.policy, durationChoice: configuration.durationChoice) }
             catch { enabled = false; onStateChanged?(); throw error }
         }
